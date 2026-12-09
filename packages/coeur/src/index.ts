@@ -1,6 +1,9 @@
 export { ETATS_COURSE } from "./etats";
 export type { EtatCourse } from "./etats";
 
+export { TRANSITIONS, ETATS_FINAUX, transitionAutorisee } from "./transitions";
+export type { Acteur, Transition } from "./transitions";
+
 export { haversineKm, pointValide } from "./prix/geo";
 export type { Point } from "./prix/geo";
 export { calculerPrix, heureLocale, ErreurCalculPrix } from "./prix/calculer";

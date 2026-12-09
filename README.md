@@ -56,6 +56,20 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
   `update zones set eloignee = true where nom = 'Madibou';`
 - V1 = moto uniquement : `prix.vehicules_actifs` vaut `["moto"]` ; voiture et camionnette s'activent par ce paramètre.
 
+## États d'une course et journal (étape 3)
+
+- Une course ne change d'état que par un passage de la table `transitions_course` (29 passages), déduite
+  des sections 4, 7, 8 et 13. Le schéma de la section 4 étant un dessin, **la liste est à faire valider**.
+  Elle existe en deux exemplaires identiques : `packages/coeur/src/transitions.ts` et la table Postgres
+  (un test vérifie qu'ils ne dérivent pas). Ajouter un passage = une migration + une ligne dans le cœur.
+- `changer_statut(course, vers, par, position, détail, livreur)` : verrouille la course, contrôle, journalise,
+  renvoie la ligne du journal. Le contrôle est un déclencheur sur `courses` : même un `UPDATE` direct est
+  contrôlé et journalisé.
+- Chaque passage vérifie aussi qui l'a déclenché (`systeme`, `livreur`, `client`, `admin`) et des conditions
+  qui protègent l'argent : devis valable, mode de paiement cohérent, **paiement confirmé couvrant le prix
+  avant la recherche d'un livreur**, livreur présent dès l'acceptation, livreur retiré si abandon avant retrait.
+- `evenements_course` : une ligne par changement (de, vers, qui, où, détail), en ajout seul.
+
 ## Conventions
 
 - Tables et colonnes en `snake_case` sans accents (`ecritures`, `cree_le`, `destinataire_tel`).

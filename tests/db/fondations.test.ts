@@ -12,17 +12,17 @@ import {
   dansTransaction,
 } from "./aide";
 
-// Les 23 tables de la section 13 (noms sans accents).
+// Les 23 tables de la section 13 (noms sans accents) + `transitions_course` (étape 3, états d'une course).
 const TABLES_ATTENDUES = [
   "arrets", "commercants", "consentements", "courses", "devis", "documents_livreur",
   "ecritures", "evenements_course", "fiches_confiance", "incidents", "journal_ia", "livreurs",
   "messages", "modeles_messages", "notes", "paiements", "parametres", "personnes", "positions",
-  "propositions", "tickets", "versements", "zones",
+  "propositions", "tickets", "transitions_course", "versements", "zones",
 ];
 
 const TABLES_ARGENT = ["ecritures", "paiements", "versements"];
 
-describe("schéma : les 23 tables de la section 13", () => {
+describe("schéma : les 23 tables de la section 13 et la table des transitions", () => {
   it("existent toutes, et il n'y en a pas d'autres dans public", async () => {
     await dansTransaction(async (c) => {
       const r = await c.query("select tablename from pg_tables where schemaname = 'public' order by 1");
