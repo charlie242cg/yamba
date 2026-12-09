@@ -1,0 +1,17 @@
+# dépendances et builds
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets : jamais dans le dépôt (cahier des charges, section 15.1)
+.env
+.env.*
+!.env.example
+
+# divers
+.DS_Store
+*.log
+.vscode/

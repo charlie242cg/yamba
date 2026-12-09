@@ -1,0 +1,9 @@
+{
+  "name": "@yamba/coeur",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "description": "Cœur de Yamba : prix, attribution, portefeuille, états. TypeScript pur, sans dépendance réseau."
+}

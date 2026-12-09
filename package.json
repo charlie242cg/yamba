@@ -1,0 +1,30 @@
+{
+  "name": "yamba",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Yamba : plateforme de livraison à la demande à Brazzaville",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @yamba/web",
+    "build": "npm run build -w @yamba/web",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "test": "npm run test:coeur && npm run test:db",
+    "test:coeur": "vitest run --project coeur",
+    "test:db": "vitest run --project db"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "pg": "^8.13.1",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
