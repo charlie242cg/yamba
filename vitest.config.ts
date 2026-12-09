@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // Deux projets de test : le cœur (logique pure, sans réseau) et la base (Supabase local requis).
@@ -12,6 +13,9 @@ export default defineConfig({
         },
       },
       {
+        resolve: {
+          alias: { "server-only": fileURLToPath(new URL("./tests/db/stub-server-only.ts", import.meta.url)) },
+        },
         test: {
           name: "db",
           include: ["tests/db/**/*.test.ts"],

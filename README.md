@@ -27,8 +27,34 @@ npm test             # tests du cœur + tests de la base
 npm run dev          # site sur http://localhost:3000
 ```
 
+Un test supplémentaire vérifie l'accès Supabase du site (API HTTP). Il ne tourne que si les clés locales
+sont dans l'environnement, par exemple dans PowerShell (rien n'est écrit dans le dépôt) :
+
+```
+$st = supabase status -o env
+foreach ($l in $st) { if ($l -match '^API_URL="?([^"]+)"?$') { $env:SUPABASE_URL = $Matches[1] }; if ($l -match '^SERVICE_ROLE_KEY="?([^"]+)"?$') { $env:SUPABASE_SERVICE_ROLE_KEY = $Matches[1] } }
+npm run test:db
+```
+
 Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `apps/web/.env.local`.
 **Aucune clé de production sur le PC de développement.**
+
+## Prix, zones et devis (étape 2)
+
+- **Deux villes : Brazzaville et Pointe-Noire**, séparées : départ et arrivée d'une course doivent être dans
+  la même ville (décision hors cahier des charges v1, qui ne parlait que de Brazzaville).
+- `calculerPrix` (`packages/coeur/src/prix/calculer.ts`) : fonction pure, formule de la section 5. Tous les
+  chiffres viennent de la table `parametres` ; changer un paramètre change le prix sans déploiement.
+- `creerDevis` (`packages/coeur/src/devis.ts`) : trouve les zones, calcule, enregistre le devis avec la version
+  des paramètres utilisée (un devis se recalcule au franc près avec `parametres_a_version`).
+  Hors zone, villes différentes ou véhicule inactif : refus, rien n'est enregistré (passage à l'humain).
+- **Zones** : 15 arrondissements (9 + 6) tirés d'OpenStreetMap (© contributeurs OpenStreetMap, licence ODbL).
+  `node scripts/zones/telecharger-zones.mjs` puis `node scripts/zones/generer-migration.mjs` les mettent à jour.
+  Contours simplifiés d'environ 20 m : un point dans un interstice reçoit la zone voisine si elle est à moins de
+  `zones.tolerance_frontiere_m` (100 m par défaut).
+- **Zones « éloignées »** : aucune pour l'instant (à choisir, section 17). Pour en marquer une :
+  `update zones set eloignee = true where nom = 'Madibou';`
+- V1 = moto uniquement : `prix.vehicules_actifs` vaut `["moto"]` ; voiture et camionnette s'activent par ce paramètre.
 
 ## Conventions
 

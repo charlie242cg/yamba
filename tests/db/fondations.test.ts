@@ -57,14 +57,14 @@ describe("schéma : les 23 tables de la section 13", () => {
   it("PostGIS fonctionne (zone, point, couverture)", async () => {
     await dansTransaction(async (c) => {
       await c.query(
-        `insert into public.zones (nom, polygone) values ('essai',
+        `insert into public.zones (nom, ville, polygone) values ('essai', 'brazzaville',
            ST_GeogFromText('MULTIPOLYGON(((15.2 -4.3, 15.3 -4.3, 15.3 -4.2, 15.2 -4.2, 15.2 -4.3)))'))`,
       );
       const r = await c.query(
         `select
            count(*) filter (where ST_Intersects(polygone, ST_GeogFromText('POINT(15.25 -4.25)'))) as dedans,
            count(*) filter (where ST_Intersects(polygone, ST_GeogFromText('POINT(16 -4.25)'))) as dehors
-         from public.zones`,
+         from public.zones where nom = 'essai'`,
       );
       expect(Number(r.rows[0].dedans)).toBe(1);
       expect(Number(r.rows[0].dehors)).toBe(0);
