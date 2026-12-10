@@ -1,0 +1,14 @@
+﻿export * from "./types";
+export { normaliserTelephone } from "./telephone";
+export { lireParametresCanaux } from "./parametres";
+export type { ParametresCanaux } from "./parametres";
+export { choisirCanal, fenetreWhatsAppOuverte } from "./choix";
+export type { ChoixCanal } from "./choix";
+export { interpreterReponseNumerique, versTexteSms } from "./sms";
+export { ErreurModele, MODELES, rendreModele } from "./modeles";
+export type { MessageRendu } from "./modeles";
+export { creerRouteur, mediaEntrant } from "./routeur";
+export type { AccesCanaux, IssueEnvoi, IssueReception, IssueSecours, MessageStocke, OptionsRouteur, Routeur } from "./routeur";
+export { depuisTelegram } from "./adaptateurs/telegram";
+export { depuisWhatsApp } from "./adaptateurs/whatsapp";
+export { depuisPasserelleSms } from "./adaptateurs/passerelle-sms";

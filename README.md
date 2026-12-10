@@ -93,6 +93,29 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
 - **Ports locaux** : Supabase utilise 55320 à 55329. Les ports 543xx tombaient dans une plage que Windows
   réserve après certains redémarrages et empêchaient Docker de démarrer la base.
 
+## Routeur de canaux (étape 5)
+
+- **Un seul format de message** (`MessageUnifie`) : téléphone, canal, texte, média, position, bouton, identifiant
+  externe, date de réception. Chaque fournisseur a un adaptateur d'entrée dans `packages/coeur/src/canaux/adaptateurs/`
+  (`telegram.ts`, `whatsapp.ts`, `passerelle-sms.ts`). Un test vérifie que le nom du fournisseur WhatsApp
+  n'apparaît nulle part ailleurs : **changer de fournisseur ne touche que `whatsapp.ts`**.
+- **Entrée** : `routeur.recevoir(message)` enregistre le message (fonction SQL, en un bloc), retrouve ou crée la
+  personne par son numéro, ignore un identifiant déjà vu, ouvre la fenêtre WhatsApp. Une réponse « 1 », « 2 »… par
+  SMS est rattachée à la dernière question posée à ce numéro, une seule fois ; « 2 merci » n'est jamais deviné.
+- **Sortie** : `routeur.envoyer({ personneId, modele, variables, priorite })`. Le cœur ne choisit jamais le canal.
+  Client et commerçant : WhatsApp si la fenêtre est ouverte (moins de 24 h après son dernier message, 7 jours si la
+  conversation vient d'une publicité), sinon SMS, sinon page de suivi. Livreur et administrateur : Telegram.
+  Si le canal choisi échoue, le SMS prend le relais (l'échec est gardé).
+- **Secours des propositions** : une proposition de course à un livreur part par Telegram ; `executerSecours(id)`
+  envoie le même message par SMS (liste numérotée) si le livreur n'a pas répondu. Rejouable, jamais envoyé deux fois.
+  C'est l'étape 7 (attribution) qui l'appellera après 20 s.
+- **Modèles** : `canaux/modeles.ts`. Une variable manquante est une erreur, jamais un message avec « {code} ».
+- **Faux services** : `canaux/faux.ts` (fournisseurs simulés, accès en mémoire). Les **mêmes scénarios** (`contrat.ts`)
+  sont joués contre la mémoire (`canaux.test.ts`) et contre la vraie base (`tests/db/canaux.test.ts`).
+- **À vérifier avant la mise en service** : je n'ai pas la documentation de Zernio ni de l'application de passerelle
+  SMS. Les formes de leurs notifications (`whatsapp.ts`, `passerelle-sms.ts`) sont des **hypothèses** signalées en
+  tête de fichier. Aucun envoi réel (WhatsApp, SMS, Telegram) n'est branché : seuls les faux fournisseurs existent.
+
 ## Conventions
 
 - Tables et colonnes en `snake_case` sans accents (`ecritures`, `cree_le`, `destinataire_tel`).

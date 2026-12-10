@@ -2,6 +2,7 @@
 import { lireParametresPrix, type ParametresPrix } from "./prix/parametres";
 import type { Point } from "./prix/geo";
 import { lireParametresArgent, type ParametresArgent } from "./argent/parametres";
+import { lireParametresCanaux, type ParametresCanaux } from "./canaux/parametres";
 
 /** Valeurs de la section 14, telles que la migration les insère dans la table `parametres`. */
 export const VALEURS_DEFAUT: Record<string, unknown> = {
@@ -59,7 +60,15 @@ export const VALEURS_DEFAUT: Record<string, unknown> = {
   "livraison.bonus_relais": 300,
   "litiges.dedommagement_max": 25000,
   "litiges.part_recuperee_livreur_max": 0.5,
+  // Canaux (sections 2 et 3)
+  "canaux.wa_fenetre_h": 24,
+  "canaux.wa_fenetre_pub_h": 168,
+  "attribution.relais_sms_s": 20,
 };
+
+export function parametresCanauxDefaut(surcharges: Record<string, unknown> = {}): ParametresCanaux {
+  return lireParametresCanaux({ ...VALEURS_DEFAUT, ...surcharges });
+}
 
 export function parametresArgentDefaut(surcharges: Record<string, unknown> = {}): ParametresArgent {
   return lireParametresArgent({ ...VALEURS_DEFAUT, ...surcharges });
