@@ -5,6 +5,7 @@ import { lireParametresArgent, type ParametresArgent } from "./argent/parametres
 import { lireParametresCanaux, type ParametresCanaux } from "./canaux/parametres";
 import { lireParametresBot, type ParametresBot } from "./bot-livreur/parametres";
 import { lireParametresAttribution, type ParametresAttribution } from "./attribution/parametres";
+import { lireParametresClient, type ParametresClient } from "./client/parametres";
 
 /** Valeurs de la section 14, telles que la migration les insère dans la table `parametres`. */
 export const VALEURS_DEFAUT: Record<string, unknown> = {
@@ -92,7 +93,16 @@ export const VALEURS_DEFAUT: Record<string, unknown> = {
   "livreur.seuil_surveillance": 50,
   "livreur.score_poids": { note: 40, ponctualite: 25, acceptation: 20, annulation: 15 },
   "livreur.incident_grave_points": 30,
+  "client.choix_sans_livreur_min": 30,
+  "client.rayon_verification_km": 8,
+  "client.attente_livreur_h": 24,
+  "client.etat_conversation_h": 2,
+  "ia.alerte_cout_par_course": 20,
 };
+
+export function parametresClientDefaut(surcharges: Record<string, unknown> = {}): ParametresClient {
+  return lireParametresClient({ ...VALEURS_DEFAUT, ...surcharges });
+}
 
 export function parametresAttributionDefaut(surcharges: Record<string, unknown> = {}): ParametresAttribution {
   return lireParametresAttribution({ ...VALEURS_DEFAUT, ...surcharges });

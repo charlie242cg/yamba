@@ -182,18 +182,50 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
   (erreur de base de données). L'ancienne acceptation reste dans l'historique et compte comme abandon.
 - **Choisis par Claude, à confirmer** : vitesse de la moto pour le temps d'approche (25 km/h) ; un incident grave
   compte 90 jours ; un indicateur sans mesure compte pour 70 % de son poids.
-- **Pas encore fait** : le choix du client quand aucun livreur n'est trouvé (section 8.3, par WhatsApp : étape 8) ;
-  la priorité des Premium sur les commerçants ; la garantie bloquée par un parrain (comptée à 0 pour l'instant, donc
+- **Pas encore fait** : la priorité des Premium sur les commerçants ; la garantie bloquée par un parrain (comptée à 0 pour l'instant, donc
   par prudence) ; le calcul des gains exacts dans le message de proposition (part du livreur = prix moins commission,
   sans promotion).
 
-## À faire à l'étape 8 (IA)
+## Commande WhatsApp et IA (étape 8)
 
-- **Réponses libres par SMS** : si la réponse à une question à boutons n'est pas un numéro (« oui », « j'accepte »),
-  le routeur la passe à l'IA avec la question en cours pour en déduire le choix. Pour une action importante
-  (accepter une course, confirmer, annuler), le système redemande « Répondez 1 pour confirmer » : l'IA aide à
-  comprendre, elle ne décide jamais seule d'un geste qui touche à l'argent.
-- Sur WhatsApp et Telegram, le texte libre et les vocaux passent par l'IA ; les boutons restent un raccourci.
+- **Parcours complet du client** (`packages/coeur/src/client/bot.ts`) : consentement, départ, arrivée, numéro du
+  destinataire, devis, paiement, suivi, note, tickets. Boutons ou texte libre, les deux marchent. Un vocal est
+  transcrit puis traité comme un texte.
+- **Rôle de l'IA : proposer, jamais décider.** Elle renvoie une intention parmi une liste fermée. Le code décide.
+  Elle n'a que 5 outils, tous sans effet sur l'argent (lire un devis, lire l'état d'une course, lire la fiche du
+  client, créer un brouillon, ouvrir un ticket). Un test lit son code et vérifie qu'il ne touche ni au grand livre ni
+  aux paiements. Toute réponse de l'IA passe par un filtre : promesse d'argent ou numéro de téléphone remplacés par
+  « Je transmets votre demande à un conseiller ».
+- **Panne de l'IA** : après 8 secondes, ou si elle n'est pas configurée, un interprète local par mots-clés prend le
+  relais (mode dégradé, section 8.6). Chaque appel est écrit dans `journal_ia`, avec son coût.
+- **Gestes d'argent en texte libre** (crédit, remboursement, annulation) : le système redemande toujours
+  « Répondez 1 pour confirmer ». Les boutons, eux, sont déjà explicites.
+- **Aucun livreur trouvé** : avant paiement, aucun argent n'est demandé. Après paiement et 15 minutes, le client
+  choisit : attendre, être remboursé, ou prendre un crédit Yamba (+200 FCFA). Sans réponse en 30 minutes, il reçoit
+  le crédit. Le calcul est fait dans le cœur, puis appliqué d'un seul bloc par la base.
+- **Page de suivi** `/suivi/<jeton>` : le jeton fait 64 caractères, la page n'affiche aucun numéro de téléphone.
+- **Tickets** à 3 niveaux : le niveau 3 gèle la course, met le livreur hors ligne, bloque ses versements
+  (`livreurs.versements_geles`) et alerte l'administrateur.
+- **Réception** : `POST /api/whatsapp` et `POST /api/sms`, protégés par un secret (`WHATSAPP_WEBHOOK_SECRET`,
+  `SMS_WEBHOOK_SECRET`). Le tick de l'attribution (`/api/attribution`) lance aussi les tâches du client ; avec
+  `?budget=1` (une fois par heure) il contrôle le coût de l'IA par course.
+- **IA réelle** : variables `IA_API_URL`, `IA_API_KEY`, `IA_MODELE`, `IA_COUT_FCFA_PAR_MILLION_JETONS`, à mettre
+  uniquement sur le serveur en ligne. Le format attendu est celui de « chat completions ».
+
+### Ce qui n'est pas fait ou pas vérifié
+
+- **Critère des 50 messages** : le corpus de `ia/evaluation.ts` est écrit par nous. L'interprète local en comprend
+  45 sur 50, mais ce n'est pas la mesure demandée. Il faut la refaire avec la vraie IA, sur 50 vrais messages anonymisés.
+- **L'adaptateur d'IA n'a jamais parlé à un vrai fournisseur** (aucune clé). Il est testé avec un faux `fetch`.
+- **Formats WhatsApp et SMS supposés** (voir `adaptateurs/`) : à vérifier avec leurs vraies notifications.
+- **Envoi réel WhatsApp et SMS** : pas écrit. **Transcription des vocaux** : pas écrite.
+- **Paiement en ligne** : étape 9. D'ici là, le bot annonce que le paiement en ligne est indisponible, et les espèces
+  ne sont acceptées que pour un client « fiable » (plafond 30 000 FCFA).
+- **Annulation après paiement ou livreur en route** : un ticket est ouvert, aucun montant n'est calculé
+  automatiquement. `versements_geles` devra être respecté par les listes de versements (étapes 9 et 10).
+- **Adresses en texte** : résolues au centre de la zone, et annoncées comme approximatives.
+- **« Programmer »** : réservé à la V2. Priorité des Premium et garantie du parrain : toujours à faire.
+- **Textes provisoires** (consentement, messages) : à relire.
 
 ## Conventions
 

@@ -15,6 +15,8 @@ export * from "./argent";
 export * from "./canaux";
 export * from "./bot-livreur";
 export * from "./attribution";
+export * from "./ia";
+export * from "./client";
 
 export { creerDevis } from "./devis";
 export type {
