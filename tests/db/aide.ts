@@ -1,7 +1,7 @@
 import pg from "pg";
 
 export const URL_BASE =
-  process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
 
 /**
  * Exécute `corps` dans une transaction toujours annulée : la base reste intacte.

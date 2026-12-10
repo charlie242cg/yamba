@@ -1,6 +1,7 @@
 // Données de test partagées (jamais importées par le code de production).
 import { lireParametresPrix, type ParametresPrix } from "./prix/parametres";
 import type { Point } from "./prix/geo";
+import { lireParametresArgent, type ParametresArgent } from "./argent/parametres";
 
 /** Valeurs de la section 14, telles que la migration les insère dans la table `parametres`. */
 export const VALEURS_DEFAUT: Record<string, unknown> = {
@@ -30,7 +31,39 @@ export const VALEURS_DEFAUT: Record<string, unknown> = {
   "prix.valeur_declaree_taux": 0.02,
   "prix.option_envoi_direct": 50,
   "prix.vehicules_actifs": ["moto"],
+  "prix.attente_gratuite_colis_min": 10,
+  "prix.attente_gratuite_repas_min": 5,
+  "prix.attente_prix_minute": 50,
+  // Argent (sections 6, 8 et 14)
+  "argent.commission_taux": 0.15,
+  "argent.commission_premium_taux": 0.13,
+  "argent.commission_nouveau_taux": 0,
+  "argent.commission_nouveau_jours": 30,
+  "argent.part_reserve": 0.05,
+  "argent.caution_max": 20000,
+  "argent.plafond_confiance.nouveau": 3000,
+  "argent.plafond_confiance.apres_20_courses": 5000,
+  "argent.plafond_confiance.confirme": 10000,
+  "argent.plafond_confiance.premium": 20000,
+  "argent.plafond_confirme_jours": 60,
+  "argent.plafond_reduction_nuit": 0.5,
+  "argent.garantie_parrain_max": 10000,
+  "argent.bonus_parrain_par_course": 100,
+  "argent.bonus_parrain_nb_courses": 50,
+  "argent.bonus_credit": 200,
+  "argent.creneaux_paiement": { jours: ["lundi", "jeudi"], heure: "10:00", liste_veille_heure: "20:00" },
+  "annulation.gratuite_apres_acceptation_min": 2,
+  "annulation.frais_livreur_taux": 0.5,
+  "annulation.frais_livreur_minimum": 500,
+  "annulation.prix_retour_taux": 0.5,
+  "livraison.bonus_relais": 300,
+  "litiges.dedommagement_max": 25000,
+  "litiges.part_recuperee_livreur_max": 0.5,
 };
+
+export function parametresArgentDefaut(surcharges: Record<string, unknown> = {}): ParametresArgent {
+  return lireParametresArgent({ ...VALEURS_DEFAUT, ...surcharges });
+}
 
 export function parametresDefaut(surcharges: Record<string, unknown> = {}): ParametresPrix {
   return lireParametresPrix({ ...VALEURS_DEFAUT, ...surcharges });

@@ -11,6 +11,8 @@ export type { OptionsPrix, LignePrix, ResultatPrix } from "./prix/calculer";
 export { lireParametresPrix, ErreurParametre } from "./prix/parametres";
 export type { ParametresPrix, BaremeVehicule, Vehicule } from "./prix/parametres";
 
+export * from "./argent";
+
 export { creerDevis } from "./devis";
 export type {
   AccesDevis,

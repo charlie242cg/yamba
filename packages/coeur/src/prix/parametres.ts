@@ -3,6 +3,7 @@
  * Le code ne contient aucun chiffre du barème : tout vient de la base. Une clé absente ou d'un
  * mauvais type fait échouer clairement, plutôt que de calculer un prix avec une valeur inventée.
  */
+import { ErreurParametre, booleen, nombre, type Valeurs } from "../parametres-base";
 
 export type Vehicule = "moto" | "voiture" | "camionnette";
 
@@ -31,32 +32,7 @@ export interface ParametresPrix {
   vehiculesActifs: Vehicule[];
 }
 
-export class ErreurParametre extends Error {
-  constructor(
-    public readonly cle: string,
-    detail: string,
-  ) {
-    super(`Paramètre « ${cle} » : ${detail}`);
-    this.name = "ErreurParametre";
-  }
-}
-
-type Valeurs = Record<string, unknown>;
-
-function nombre(valeurs: Valeurs, cle: string, { min = 0 }: { min?: number } = {}): number {
-  if (!(cle in valeurs)) throw new ErreurParametre(cle, "absent");
-  const v = valeurs[cle];
-  if (typeof v !== "number" || !Number.isFinite(v)) throw new ErreurParametre(cle, `nombre attendu, reçu ${JSON.stringify(v)}`);
-  if (v < min) throw new ErreurParametre(cle, `doit être au moins ${min}, reçu ${v}`);
-  return v;
-}
-
-function booleen(valeurs: Valeurs, cle: string): boolean {
-  if (!(cle in valeurs)) throw new ErreurParametre(cle, "absent");
-  const v = valeurs[cle];
-  if (typeof v !== "boolean") throw new ErreurParametre(cle, `booléen attendu, reçu ${JSON.stringify(v)}`);
-  return v;
-}
+export { ErreurParametre };
 
 const VEHICULES: readonly Vehicule[] = ["moto", "voiture", "camionnette"];
 

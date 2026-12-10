@@ -70,6 +70,29 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
   avant la recherche d'un livreur**, livreur présent dès l'acceptation, livreur retiré si abandon avant retrait.
 - `evenements_course` : une ligne par changement (de, vers, qui, où, détail), en ajout seul.
 
+## Grand livre et portefeuille livreur (étape 4)
+
+- **Le code calcule, la base enregistre.** `packages/coeur/src/argent/` produit des lots d'écritures (une
+  écriture = un compte, un montant signé, une clé unique). `poster_ecritures(jsonb)` les enregistre en bloc :
+  tout ou rien, et rejouer le même lot ne crée rien. Rejouer une clé avec un autre montant est une erreur.
+- **Les soldes sont des sommes** : vue `soldes_comptes`, fonction `solde_compte(compte)`. Aucun champ « solde ».
+- **Comptes** : `livreur:<id>`, `commercant:<id>`, `client:<id>`, `reserve`, `commission`, `promo` (coûts à
+  la charge de Yamba : promotions, bonus). La somme de toutes les écritures d'un événement est l'argent réellement
+  encaissé par Yamba (0 pour une course en espèces).
+- **Commission** : 15 % (13 % Premium, 0 % les 30 premiers jours), dont 5 % vont à la réserve. Calcul en entiers,
+  la moitié monte, aucune virgule flottante.
+- **Annulation** (section 8.2) : livreur en route = 50 % de la course, minimum 500 FCFA, jamais plus que le prix ;
+  colis récupéré = course payée en entier + retour à 50 % du prix de la course.
+- **Plafond d'espèces** = caution gagnée (≤ 20 000) + confiance (3 000 / 5 000 / 10 000 / 20 000, divisée par
+  deux de 22 h à 6 h) + garantie du parrain (≤ 10 000).
+- **Règlement de 23 h** (`executerReglement`) : calcule l'excédent au-dessus de 20 000 FCFA et crée des
+  versements « dû » pour lundi ou jeudi à 10 h. **Il ne paie jamais** : l'administrateur paie à la main, saisit
+  la référence, puis `ecrituresVersementLivreur` retire la somme du portefeuille. Rejouable (clé par jour et livreur).
+- Tests : `packages/coeur/src/argent/argent.test.ts` (calculs) et `tests/db/portefeuille.test.ts` (39 scénarios
+  aux soldes calculés à la main, doubles traitements, tout-ou-rien, règlement, sécurité, cohérence des paramètres).
+- **Ports locaux** : Supabase utilise 55320 à 55329. Les ports 543xx tombaient dans une plage que Windows
+  réserve après certains redémarrages et empêchaient Docker de démarrer la base.
+
 ## Conventions
 
 - Tables et colonnes en `snake_case` sans accents (`ecritures`, `cree_le`, `destinataire_tel`).
