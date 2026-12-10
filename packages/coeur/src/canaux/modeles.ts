@@ -19,12 +19,24 @@ export const MODELES: Record<string, Modele> = {
     boutons: [1, 2, 3, 4, 5].map((n) => ({ id: `note_${n}`, libelle: `${n}` })),
   },
   proposition_course: {
-    texte: "Course de {depart} vers {arrivee}, {prix} FCFA. Vous la prenez ?",
+    texte:
+      "📦 Nouvelle course. Départ : {depart} ({approche} km de vous). Arrivée : {arrivee}, {distance} km. Vous gagnez {gain} FCFA. Espèces à encaisser : {especes} FCFA. Répondez dans les {delai} s.",
     boutons: [
       { id: "accepter", libelle: "Accepter" },
       { id: "refuser", libelle: "Refuser" },
     ],
   },
+  // Réponse libre du bot (la mise en forme et le canal sont ceux de la conversation).
+  bot_reponse: { texte: "{texte}" },
+  inscription_a_valider: {
+    texte: "🆕 Nouveau livreur à valider : {nom} ({telephone}). Mobile money : {momo}. Pièces reçues : {documents}. Parrain : {parrain}.",
+  },
+  inscription_validee: {
+    texte:
+      "✅ Votre compte livreur est activé. Pour recevoir des courses : partagez votre position en direct dans cette conversation, puis appuyez sur « Je travaille ».",
+  },
+  inscription_refusee: { texte: "Votre inscription n'a pas été retenue. Vous pouvez écrire « Aide » pour en parler à un conseiller." },
+  parrain_demande: { texte: "{nom} ({telephone}) indique que vous êtes son parrain chez Yamba. Le confirmez-vous ?" },
   versement_prevu: { texte: "Versement prévu {jour} : {montant} FCFA." },
   remboursement_prevu: { texte: "Remboursement de {montant} FCFA prévu {jour}." },
   alerte_admin: { texte: "ALERTE : {detail}" },

@@ -1,10 +1,11 @@
-import { choisirCanal } from "./choix";
+import { canalUtilisable, choisirCanal } from "./choix";
 import { rendreModele } from "./modeles";
 import type { ParametresCanaux } from "./parametres";
 import { interpreterReponseNumerique, versTexteSms } from "./sms";
 import type {
   Bouton,
   CanalMessage,
+  ClavierTelegram,
   DemandeEnvoi,
   Fournisseurs,
   MessageUnifie,
@@ -73,12 +74,19 @@ export function creerRouteur(o: OptionsRouteur) {
   const { acces, fournisseurs, parametres } = o;
   const maintenant = o.maintenant ?? (() => new Date());
 
-  async function tenter(canal: CanalMessage, p: PersonneRoutage, texte: string, boutons: Bouton[] | undefined): Promise<ResultatFournisseur> {
+  async function tenter(
+    canal: CanalMessage,
+    p: PersonneRoutage,
+    texte: string,
+    boutons: Bouton[] | undefined,
+    clavier?: ClavierTelegram,
+  ): Promise<ResultatFournisseur> {
     const envoi = {
       telephone: p.telephone,
       telegramId: p.telegramId,
       texte: canal === "sms" ? versTexteSms(texte, boutons) : texte,
       ...(canal !== "sms" && boutons ? { boutons } : {}),
+      ...(canal === "telegram" && clavier ? { clavier } : {}),
     };
     try {
       return await fournisseurs[canal].envoyer(envoi);
@@ -109,8 +117,13 @@ export function creerRouteur(o: OptionsRouteur) {
     async envoyer(d: DemandeEnvoi): Promise<IssueEnvoi> {
       const p = await acces.personne(d.personneId);
       if (!p) throw new Error(`Personne inconnue : ${d.personneId}`);
-      const { texte, boutons } = rendreModele(d.modele, d.variables);
-      const choix = choisirCanal(p, d.priorite ?? "normale", maintenant(), parametres);
+      const rendu = rendreModele(d.modele, d.variables);
+      const texte = rendu.texte;
+      const boutons = d.boutons ?? rendu.boutons;
+      let choix = choisirCanal(p, d.priorite ?? "normale", maintenant(), parametres);
+      if (d.repondreSur && canalUtilisable(p, d.repondreSur, maintenant(), parametres)) {
+        choix = { canal: d.repondreSur, secoursSms: false };
+      }
 
       const essais: CanalMessage[] = choix.canal === "suivi" ? [] : [choix.canal];
       // Si le canal choisi échoue, le SMS prend le relais (quand le numéro l'accepte).
@@ -118,11 +131,13 @@ export function creerRouteur(o: OptionsRouteur) {
       if (essais.length === 0) return { statut: "suivi_seulement", raison: "aucun canal disponible pour ce numéro" };
 
       for (const canal of essais) {
-        const media: Record<string, unknown> = { modele: d.modele, ...(boutons ? { boutons } : {}) };
+        // Seuls les boutons de réponse comptent pour rattacher une réponse « 1 », « 2 » (pas les liens).
+        const reponses = boutons?.filter((b) => !b.url);
+        const media: Record<string, unknown> = { modele: d.modele, ...(reponses && reponses.length ? { boutons: reponses } : {}) };
         const secours = canal === choix.canal && choix.secoursSms;
         if (secours) media.secours_sms = "prevu";
         const messageId = await acces.enregistrerSortant({ personneId: p.id, canal, contenu: texte, media });
-        const r = await tenter(canal, p, texte, boutons);
+        const r = await tenter(canal, p, texte, boutons, d.clavier);
         await acces.marquerEnvoi(messageId, {
           statut: r.ok ? "envoye" : "echec",
           ...(r.idExterne ? { idExterne: r.idExterne } : {}),

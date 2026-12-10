@@ -3,7 +3,9 @@ import type { Bouton } from "./types";
 /**
  * Un message à boutons devient, par SMS, une liste numérotée : « Répondez 1, 2 ou 3 » (section 3).
  */
-export function versTexteSms(texte: string, boutons: readonly Bouton[] | undefined): string {
+export function versTexteSms(texte: string, tousLesBoutons: readonly Bouton[] | undefined): string {
+  // Un bouton « lien » n'a pas de sens dans un SMS.
+  const boutons = tousLesBoutons?.filter((b) => !b.url);
   if (!boutons || boutons.length === 0) return texte;
   const lignes = boutons.map((b, i) => `${i + 1}. ${b.libelle}`);
   const numeros = boutons.map((_, i) => String(i + 1));

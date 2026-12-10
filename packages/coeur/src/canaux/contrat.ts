@@ -255,7 +255,7 @@ export function contratRouteur(nom: string, avec: Avec): void {
           const e = await routeur.envoyer({
             personneId: l.id,
             modele: "proposition_course",
-            variables: { depart: "Poto-Poto", arrivee: "Moungali", prix: 1300 },
+            variables: { depart: "Poto-Poto", approche: 1.2, arrivee: "Moungali", distance: 3.1, gain: 1105, especes: 0, delai: 60 },
             priorite: "proposition",
           });
           expect(e).toMatchObject({ statut: "envoye", canal: "telegram", secoursPrevu: true });
@@ -264,7 +264,7 @@ export function contratRouteur(nom: string, avec: Avec): void {
 
           expect(await routeur.executerSecours(e.messageId)).toBe("envoye");
           expect(sms.envoyes).toHaveLength(1);
-          expect(sms.envoyes[0]!.texte).toBe("Course de Poto-Poto vers Moungali, 1300 FCFA. Vous la prenez ?\n1. Accepter\n2. Refuser\nRépondez 1 ou 2");
+          expect(sms.envoyes[0]!.texte).toBe("📦 Nouvelle course. Départ : Poto-Poto (1.2 km de vous). Arrivée : Moungali, 3.1 km. Vous gagnez 1105 FCFA. Espèces à encaisser : 0 FCFA. Répondez dans les 60 s.\n1. Accepter\n2. Refuser\nRépondez 1 ou 2");
           // Rejouer le secours n'envoie pas un deuxième SMS.
           expect(await routeur.executerSecours(e.messageId)).toBe("deja_traite");
           expect(sms.envoyes).toHaveLength(1);
@@ -279,7 +279,7 @@ export function contratRouteur(nom: string, avec: Avec): void {
           const e = await routeur.envoyer({
             personneId: l.id,
             modele: "proposition_course",
-            variables: { depart: "A", arrivee: "B", prix: 1000 },
+            variables: { depart: "A", approche: 1, arrivee: "B", distance: 2, gain: 850, especes: 0, delai: 60 },
             priorite: "proposition",
           });
           if (e.statut !== "envoye") throw new Error("envoi échoué");

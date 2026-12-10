@@ -15,6 +15,13 @@ export function fenetreWhatsAppOuverte(p: PersonneRoutage, maintenant: Date, par
   return ecoule >= 0 && ecoule < duree;
 }
 
+/** Cette personne peut-elle recevoir un message sur ce canal en ce moment ? */
+export function canalUtilisable(p: PersonneRoutage, canal: "whatsapp" | "sms" | "telegram", maintenant: Date, params: ParametresCanaux): boolean {
+  if (canal === "sms") return p.smsOk;
+  if (canal === "telegram") return p.telegramId !== null;
+  return fenetreWhatsAppOuverte(p, maintenant, params);
+}
+
 export interface ChoixCanal {
   /** `suivi` : aucun canal possible, l'information reste sur la page de suivi. */
   canal: "whatsapp" | "sms" | "telegram" | "suivi";

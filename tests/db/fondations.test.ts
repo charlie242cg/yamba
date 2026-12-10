@@ -12,9 +12,10 @@ import {
   dansTransaction,
 } from "./aide";
 
-// Les 23 tables de la section 13 (noms sans accents) + `transitions_course` (étape 3, états d'une course).
+// Les 23 tables de la section 13 (noms sans accents) + `transitions_course` (étape 3, états d'une course)
+// + `bot_etats` et `bot_tentatives_code` (étape 6, conversation du bot et essais de code de remise).
 const TABLES_ATTENDUES = [
-  "arrets", "commercants", "consentements", "courses", "devis", "documents_livreur",
+  "arrets", "bot_etats", "bot_tentatives_code", "commercants", "consentements", "courses", "devis", "documents_livreur",
   "ecritures", "evenements_course", "fiches_confiance", "incidents", "journal_ia", "livreurs",
   "messages", "modeles_messages", "notes", "paiements", "parametres", "personnes", "positions",
   "propositions", "tickets", "transitions_course", "versements", "zones",
@@ -35,6 +36,7 @@ describe("schéma : les 23 tables de la section 13 et la table des transitions",
       const r = await c.query(
         `select t.tablename from pg_tables t
          where t.schemaname = 'public'
+           and t.tablename <> 'bot_tentatives_code' -- journal d'essais, jamais modifié : pas de modifie_le
            and (select count(*) from information_schema.columns k
                 where k.table_schema = 'public' and k.table_name = t.tablename
                   and k.column_name in ('cree_le', 'modifie_le')) <> 2`,

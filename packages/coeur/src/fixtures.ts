@@ -3,6 +3,7 @@ import { lireParametresPrix, type ParametresPrix } from "./prix/parametres";
 import type { Point } from "./prix/geo";
 import { lireParametresArgent, type ParametresArgent } from "./argent/parametres";
 import { lireParametresCanaux, type ParametresCanaux } from "./canaux/parametres";
+import { lireParametresBot, type ParametresBot } from "./bot-livreur/parametres";
 
 /** Valeurs de la section 14, telles que la migration les insère dans la table `parametres`. */
 export const VALEURS_DEFAUT: Record<string, unknown> = {
@@ -64,7 +65,20 @@ export const VALEURS_DEFAUT: Record<string, unknown> = {
   "canaux.wa_fenetre_h": 24,
   "canaux.wa_fenetre_pub_h": 168,
   "attribution.relais_sms_s": 20,
+  // Bot livreur (section 11)
+  "attribution.delai_proposition_s": 60,
+  "livraison.rayon_arrive_m": 150,
+  "livraison.code_erreurs_max": 3,
+  "livraison.code_blocage_min": 10,
+  "livreur.age_minimum": 18,
+  "livreur.quiz_bonnes_reponses": 8,
+  "livreur.quiz_essais": 3,
+  "livreur.documents_requis": ["piece_recto", "piece_verso", "permis", "carte_grise", "selfie_moto", "plaque"],
 };
+
+export function parametresBotDefaut(surcharges: Record<string, unknown> = {}): ParametresBot {
+  return lireParametresBot({ ...VALEURS_DEFAUT, ...surcharges });
+}
 
 export function parametresCanauxDefaut(surcharges: Record<string, unknown> = {}): ParametresCanaux {
   return lireParametresCanaux({ ...VALEURS_DEFAUT, ...surcharges });

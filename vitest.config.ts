@@ -4,6 +4,9 @@ import { defineConfig } from "vitest/config";
 // Deux projets de test : le cœur (logique pure, sans réseau) et la base (Supabase local requis).
 export default defineConfig({
   test: {
+    // Les fichiers passent un par un : certains tests comptent des lignes de la base (devis, numéros de course) et
+    // d'autres écrivent pour de vrai par l'API. Cette option n'est lue qu'ici, pas dans un projet.
+    fileParallelism: false,
     projects: [
       {
         test: {

@@ -116,6 +116,45 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
   SMS. Les formes de leurs notifications (`whatsapp.ts`, `passerelle-sms.ts`) sont des **hypothèses** signalées en
   tête de fichier. Aucun envoi réel (WhatsApp, SMS, Telegram) n'est branché : seuls les faux fournisseurs existent.
 
+## Bot livreur Telegram (étape 6)
+
+- **Le bot ne touche jamais aux tables.** Chaque action passe par une fonction SQL (`supabase/migrations/…_bot_livreur.sql`)
+  qui vérifie qui agit et verrouille la course. Le code du bot (`packages/coeur/src/bot-livreur/`) ne fait qu'appeler
+  ces fonctions (`base.ts`) et répondre. Même code dans les tests (Postgres direct) et sur le site (API Supabase).
+- **Inscription** (section 11.1) : partage du numéro Telegram, nom, date de naissance (18 ans minimum), Mobile Money,
+  6 photos de pièces, 8 messages de formation, quiz de 10 questions (8 bonnes réponses, 3 essais), charte, parrain
+  facultatif. Le dossier complet part à l'administrateur avec deux boutons « Valider » / « Refuser ». Seul un
+  administrateur dont le compte Telegram est lié peut décider.
+- **Course** : proposition avec boutons (60 s), acceptation atomique (**un seul livreur** obtient la course, les autres
+  reçoivent « déjà prise »), puis les étapes « arrivé au départ », « colis récupéré », « arrivé à destination » avec
+  contrôle GPS (150 m), et le code de remise à 4 chiffres. Trois codes faux de suite bloquent la remise 10 minutes.
+- **Le code de remise** est créé au moment de l'acceptation et envoyé à l'expéditeur seulement. La base ne garde que
+  son empreinte. Le livreur ne le voit jamais.
+- **Numéro de l'expéditeur** : visible par le livreur pendant la course seulement (section 9.2, démarchage).
+- **SMS de secours** : `1` accepter, `2` colis récupéré, `3 4821` livré avec le code, `0` problème. Sans position
+  récente, l'étape est acceptée mais marquée « à vérifier ». L'inscription ne se fait **que** par Telegram.
+- **Menu** : Je travaille / J'arrête / Mes gains du jour / Mon solde et ma caution / Mon score / Aide.
+- **Webhook** : `apps/web/app/api/telegram/route.ts`. Le secret de l'en-tête est vérifié (401 sinon). Une fois vérifié,
+  la réponse est toujours 200, même en cas d'erreur de traitement (sinon Telegram renvoie en boucle). Un message déjà vu
+  est ignoré.
+- **Mise en service réelle** (à faire par vous, aucune clé n'est dans le dépôt) :
+  1. Créer le bot avec @BotFather et copier le jeton.
+  2. Inventer un secret aléatoire. Mettre `TELEGRAM_BOT_TOKEN` et `TELEGRAM_WEBHOOK_SECRET` dans l'environnement du
+     **serveur en ligne** (jamais sur le PC de développement, jamais dans git).
+  3. Enregistrer l'adresse : `https://api.telegram.org/bot<JETON>/setWebhook?url=<ADRESSE>/api/telegram&secret_token=<SECRET>`.
+  4. Lier le compte Telegram de l'administrateur (champ `telegram_id` de sa fiche) pour qu'il reçoive les dossiers.
+- **Pas encore fait** : l'envoi réel n'a jamais été testé contre Telegram (les tests utilisent un faux `fetch`).
+  L'attribution (étape 7) appellera `bot.proposerCourse(…)`. Textes de formation, quiz et charte : **provisoires**,
+  à relire avant le lancement.
+
+## À faire à l'étape 8 (IA)
+
+- **Réponses libres par SMS** : si la réponse à une question à boutons n'est pas un numéro (« oui », « j'accepte »),
+  le routeur la passe à l'IA avec la question en cours pour en déduire le choix. Pour une action importante
+  (accepter une course, confirmer, annuler), le système redemande « Répondez 1 pour confirmer » : l'IA aide à
+  comprendre, elle ne décide jamais seule d'un geste qui touche à l'argent.
+- Sur WhatsApp et Telegram, le texte libre et les vocaux passent par l'IA ; les boutons restent un raccourci.
+
 ## Conventions
 
 - Tables et colonnes en `snake_case` sans accents (`ecritures`, `cree_le`, `destinataire_tel`).

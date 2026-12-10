@@ -28,6 +28,8 @@ export interface MessageUnifie {
 export interface Bouton {
   id: string;
   libelle: string;
+  /** Bouton qui ouvre un lien (itinéraire) au lieu d'envoyer une réponse. Absent d'un SMS. */
+  url?: string;
 }
 
 /** Ce que le routeur sait d'une personne pour choisir le canal. */
@@ -53,14 +55,24 @@ export interface DemandeEnvoi {
   modele: string;
   variables?: Record<string, string | number>;
   priorite?: Priorite;
+  /** Boutons choisis à l'envoi (identifiants propres à un dossier) ; sinon ceux du modèle. */
+  boutons?: Bouton[];
+  /** Répondre sur le canal d'où vient le message, si cette personne peut le recevoir (sinon choix habituel). */
+  repondreSur?: CanalMessage;
+  /** Clavier Telegram à afficher (ignoré par les autres canaux). */
+  clavier?: ClavierTelegram;
 }
+
+/** Clavier Telegram : demander le numéro, afficher le menu du livreur, ou retirer le clavier. */
+export type ClavierTelegram = "contact" | "menu" | "retirer";
 
 /** Ce qu'un fournisseur reçoit : déjà adapté à son canal (boutons transformés en liste numérotée pour un SMS). */
 export interface EnvoiFournisseur {
-  telephone: string;
+  telephone: string | null;
   telegramId: number | null;
   texte: string;
   boutons?: Bouton[];
+  clavier?: ClavierTelegram;
 }
 
 export interface ResultatFournisseur {
