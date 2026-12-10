@@ -33,6 +33,12 @@ export interface OptionsBotLivreur {
   /** Pour écrire à quelqu'un que Yamba ne connaît pas encore (aucune fiche, donc aucun passage par le routeur). */
   telegram: Fournisseur;
   maintenant?: () => Date;
+  /** Appelé après chaque acceptation (l'attribution y fixe l'heure estimée de livraison). */
+  apresAcceptation?: (course: string, livreur: string) => Promise<unknown>;
+  /** Appelé après chaque livraison (l'attribution y recalcule le score et le niveau). */
+  apresLivraison?: (livreur: string, course: string) => Promise<unknown>;
+  /** Où écrire une erreur d'un de ces deux appels : elle ne doit jamais empêcher de répondre au livreur. */
+  journaliser?: (message: string) => void;
 }
 
 export interface InfosProposition {
@@ -89,6 +95,15 @@ export function creerBotLivreur(o: OptionsBotLivreur) {
     for (const id of await base.admins()) await dire(id, texte, boutons ? { boutons } : {});
   };
 
+  /** Un appel annexe (heure estimée, score) qui échoue est journalisé : le livreur reçoit quand même sa réponse. */
+  async function sansBloquer(nom: string, f: () => Promise<unknown>) {
+    try {
+      await f();
+    } catch (e) {
+      (o.journaliser ?? ((m: string) => console.error(m)))(`Bot livreur (${nom}) : ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   // ------------------------------------------------------------------------------------------------ course en cours
 
   function boutonsEtape(statut: string): Bouton[] {
@@ -139,6 +154,7 @@ export function creerBotLivreur(o: OptionsBotLivreur) {
     if (r.ok) {
       if (r.code === "livree") {
         await dire(livreur, `✅ Course ${r.numero} terminée. Merci ! Vos gains sont comptés dans votre solde.`, { canal, clavier: "menu" });
+        if (o.apresLivraison) await sansBloquer("après livraison", () => o.apresLivraison!(livreur, r.course_id));
         return;
       }
       await dire(livreur, r.a_verifier ? "C'est noté (position non vérifiée : l'administrateur pourra la contrôler)." : "C'est noté.", { canal });
@@ -159,8 +175,8 @@ export function creerBotLivreur(o: OptionsBotLivreur) {
   // ------------------------------------------------------------------------------------------------ propositions
 
   /** Envoie une proposition de course à un livreur (appelé par l'attribution, étape 7). Sans réponse après le délai, le SMS prend le relais. */
-  async function proposerCourse(course: string, livreur: string, infos: InfosProposition) {
-    const r = await base.creerProposition(course, livreur);
+  async function proposerCourse(course: string, livreur: string, infos: InfosProposition, opts: { exclusif?: boolean } = {}) {
+    const r = await base.creerProposition(course, livreur, opts.exclusif ?? false);
     if (!r.ok) return { ok: false as const, code: r.code as string };
     const envoi = await routeur.envoyer({
       personneId: livreur,
@@ -186,6 +202,7 @@ export function creerBotLivreur(o: OptionsBotLivreur) {
     if (r.expediteur_id && r.code_remise) {
       await routeur.envoyer({ personneId: r.expediteur_id, modele: "code_remise", variables: { code: r.code_remise } });
     }
+    if (o.apresAcceptation) await sansBloquer("après acceptation", () => o.apresAcceptation!(r.course_id, livreur));
     await resumeCourse(livreur, canal);
   }
 
@@ -520,7 +537,10 @@ export function creerBotLivreur(o: OptionsBotLivreur) {
     return { statut: "traite" as const };
   }
 
-  return { recevoir, traiter, proposerCourse };
+  /** Alerte écrite aux administrateurs (par Telegram). */
+  const alerterAdmins = (texte: string) => avertirAdmins(`ALERTE : ${texte}`);
+
+  return { recevoir, traiter, proposerCourse, alerterAdmins };
 }
 
 export type BotLivreur = ReturnType<typeof creerBotLivreur>;

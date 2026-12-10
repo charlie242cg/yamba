@@ -14,6 +14,7 @@ export type { ParametresPrix, BaremeVehicule, Vehicule } from "./prix/parametres
 export * from "./argent";
 export * from "./canaux";
 export * from "./bot-livreur";
+export * from "./attribution";
 
 export { creerDevis } from "./devis";
 export type {

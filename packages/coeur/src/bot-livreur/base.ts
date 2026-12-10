@@ -29,7 +29,8 @@ export interface BaseBot {
   position(livreur: string, lon: number, lat: number, precisionM?: number, recueLe?: Date): Promise<Resultat>;
   travaille(livreur: string): Promise<Resultat>;
   arrete(livreur: string): Promise<Resultat>;
-  creerProposition(course: string, livreur: string): Promise<Resultat>;
+  /** `exclusif` : refuse s'il existe déjà une proposition ouverte pour cette course (utilisé par l'attribution). */
+  creerProposition(course: string, livreur: string, exclusif?: boolean): Promise<Resultat>;
   repondre(livreur: string, reponse: "acceptee" | "refusee", proposition?: string): Promise<Resultat>;
   avancer(livreur: string, vers: "au_depart" | "recuperee" | "a_destination" | "livree", code?: string, sms?: boolean): Promise<Resultat>;
   probleme(livreur: string, resume?: string): Promise<Resultat>;
@@ -68,7 +69,8 @@ export function baseBotDepuisRpc(rpc: Rpc): BaseBot {
       }),
     travaille: (l) => r("livreur_travaille", { p_livreur: l }),
     arrete: (l) => r("livreur_arrete", { p_livreur: l }),
-    creerProposition: (course, livreur) => r("creer_proposition", { p_course: course, p_livreur: livreur }),
+    creerProposition: (course, livreur, exclusif) =>
+      r("creer_proposition", { p_course: course, p_livreur: livreur, ...(exclusif ? { p_exclusive: true } : {}) }),
     repondre: (livreur, reponse, proposition) =>
       r("livreur_repondre_proposition", { p_livreur: livreur, p_reponse: reponse, p_proposition: proposition ?? null }),
     avancer: (livreur, vers, code, sms) => r("livreur_avancer_course", { p_livreur: livreur, p_vers: vers, p_code: code ?? null, p_sms: sms ?? false }),

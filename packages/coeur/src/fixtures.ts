@@ -4,6 +4,7 @@ import type { Point } from "./prix/geo";
 import { lireParametresArgent, type ParametresArgent } from "./argent/parametres";
 import { lireParametresCanaux, type ParametresCanaux } from "./canaux/parametres";
 import { lireParametresBot, type ParametresBot } from "./bot-livreur/parametres";
+import { lireParametresAttribution, type ParametresAttribution } from "./attribution/parametres";
 
 /** Valeurs de la section 14, telles que la migration les insère dans la table `parametres`. */
 export const VALEURS_DEFAUT: Record<string, unknown> = {
@@ -74,7 +75,28 @@ export const VALEURS_DEFAUT: Record<string, unknown> = {
   "livreur.quiz_bonnes_reponses": 8,
   "livreur.quiz_essais": 3,
   "livreur.documents_requis": ["piece_recto", "piece_verso", "permis", "carte_grise", "selfie_moto", "plaque"],
+  // Attribution (section 7)
+  "attribution.rayons_km": [3, 5, 8],
+  "attribution.propositions_avant_alerte": 3,
+  "attribution.delai_avant_choix_client_min": 15,
+  "attribution.metres_par_point_score": 40,
+  "attribution.position_max_age_min": 5,
+  "attribution.vitesse_moto_kmh": 25,
+  "attribution.retrait_min": 3,
+  "attribution.trajet_vitesse_defaut_kmh": 18,
+  "attribution.trajet_min_courses": 10,
+  "livreur.score_depart": 70,
+  "livreur.nb_courses_nouveau": 20,
+  "livreur.nb_courses_premium": 50,
+  "livreur.seuil_premium": 85,
+  "livreur.seuil_surveillance": 50,
+  "livreur.score_poids": { note: 40, ponctualite: 25, acceptation: 20, annulation: 15 },
+  "livreur.incident_grave_points": 30,
 };
+
+export function parametresAttributionDefaut(surcharges: Record<string, unknown> = {}): ParametresAttribution {
+  return lireParametresAttribution({ ...VALEURS_DEFAUT, ...surcharges });
+}
 
 export function parametresBotDefaut(surcharges: Record<string, unknown> = {}): ParametresBot {
   return lireParametresBot({ ...VALEURS_DEFAUT, ...surcharges });

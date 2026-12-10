@@ -147,6 +147,46 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
   L'attribution (étape 7) appellera `bot.proposerCourse(…)`. Textes de formation, quiz et charte : **provisoires**,
   à relire avant le lancement.
 
+## Attribution des courses (étape 7)
+
+- **Le choix du livreur est une fonction pure** (`packages/coeur/src/attribution/classement.ts`) : mêmes entrées, même ordre.
+  La base ne fait que fournir les données (`attribution_candidats`) et verrouiller (propositions, expiration).
+  1. Candidats : disponibles, position de moins de 5 min, bon véhicule, ni suspendus ni exclus.
+  2. Argent : si la course comporte des espèces, `espèces portées + espèces de la course ≤ plafond` ; si une valeur
+     est déclarée, la caution gagnée doit la couvrir. Une course payée en ligne n'a aucun filtre d'espèces.
+  3. Rayon : 3 km autour du départ ; personne, alors 5 km ; personne, alors 8 km (les rayons sont des paramètres).
+  4. Rang : `distance_km − score / 25` (un point de score vaut 40 m). Le plus petit passe d'abord.
+- **Un livreur à la fois.** Une seule proposition ouverte par course (verrou en base : deux passages simultanés ne
+  peuvent pas la proposer à deux livreurs) et un livreur qui a une proposition ouverte n'en reçoit pas une deuxième.
+  Un livreur qui a déjà reçu une course ne la revoit jamais (refus ou silence).
+- **Déroulement** (`attribution.avancer(course)`, rejouable sans risque) : proposition ouverte depuis 20 s → même
+  message par SMS (une seule fois) ; depuis 60 s → fermée, livreur suivant ; refus → livreur suivant tout de suite.
+  Après 3 propositions parties sans succès, ou 15 min de recherche : la course passe « sans livreur » et
+  l'administrateur est alerté. Un livreur que personne ne peut joindre (ni Telegram ni SMS) est fermé aussitôt et
+  ne compte pas dans les 3.
+- **Planificateur** : `POST /api/attribution` avec l'en-tête `x-cron-secret` (variable `CRON_SECRET`), à appeler toutes
+  les ~5 secondes. Sans le bon secret : 401. **Pas encore branché** : il faudra programmer cet appel sur le serveur
+  en ligne (pg_cron avec pg_net, ou un service qui sait faire un appel HTTP). Le temps est compté par la base de
+  données, pas par l'horloge du serveur web.
+- **Score** (7.2) : `40 × note/5 + 25 × ponctualité + 20 × acceptation + 15 × (1 − annulation)` sur les 50 dernières
+  courses ; 70 fixe pendant les 20 premières ; un incident grave retire 30 points. **Niveaux** (7.3) : nouveau, confirmé,
+  premium (score ≥ 85 sur 50 courses), sous surveillance (score < 50). Le recalcul se fait après chaque livraison ;
+  suspendu, exclu et en attente ne changent jamais tout seuls. Un livreur sous surveillance peut travailler : seule
+  une décision humaine le suspend.
+- **Temps estimé** (7.4) : approche + trajet + 3 min, arrondi aux 5 min, fixé à l'acceptation ; il sert à mesurer la
+  ponctualité.
+- **Test d'acceptation** : 20 livreurs simulés × 600 courses (jour, nuit, espèces, valeur déclarée), comparés à une
+  version de la formule écrite à la main dans le test ; aucun plafond d'espèces n'est dépassé. J'ai cassé exprès la
+  formule du rang, le filtre d'espèces, les rayons et la limite des 5 min : les tests l'ont vu à chaque fois.
+- **Corrigé au passage** : une course abandonnée avant le retrait ne pouvait pas être acceptée par un second livreur
+  (erreur de base de données). L'ancienne acceptation reste dans l'historique et compte comme abandon.
+- **Choisis par Claude, à confirmer** : vitesse de la moto pour le temps d'approche (25 km/h) ; un incident grave
+  compte 90 jours ; un indicateur sans mesure compte pour 70 % de son poids.
+- **Pas encore fait** : le choix du client quand aucun livreur n'est trouvé (section 8.3, par WhatsApp : étape 8) ;
+  la priorité des Premium sur les commerçants ; la garantie bloquée par un parrain (comptée à 0 pour l'instant, donc
+  par prudence) ; le calcul des gains exacts dans le message de proposition (part du livreur = prix moins commission,
+  sans promotion).
+
 ## À faire à l'étape 8 (IA)
 
 - **Réponses libres par SMS** : si la réponse à une question à boutons n'est pas un numéro (« oui », « j'accepte »),

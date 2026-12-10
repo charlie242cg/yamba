@@ -1,43 +1,10 @@
 import type pg from "pg";
 import { describe, expect, it } from "vitest";
-import { FauxFournisseur } from "../../packages/coeur/src/canaux/faux";
-import {
-  baseBotDepuisRpc,
-  creerBotLivreur,
-  creerRouteur,
-  questionsQuiz,
-  type MessageUnifie,
-} from "../../packages/coeur/src";
-import { parametresBotDefaut, parametresCanauxDefaut } from "../../packages/coeur/src/fixtures";
-import { accesCanauxPg } from "./acces-canaux";
+import { questionsQuiz, type MessageUnifie } from "../../packages/coeur/src";
+import { parametresBotDefaut } from "../../packages/coeur/src/fixtures";
 import { creerPersonne, dansTransaction } from "./aide";
-import { ARRIVEE, PRES, courseEnRecherche, livreurActif, position, rpcPg } from "./aide-bot";
-
-let compteur = 0;
-const prochainId = () => `e2e-${(compteur += 1)}-${Math.random().toString(36).slice(2, 8)}`;
-
-/** Le bot complet, branché sur la vraie base (transaction annulée) et sur de faux fournisseurs. */
-function monter(c: pg.Client) {
-  const telegram = new FauxFournisseur("telegram");
-  const sms = new FauxFournisseur("sms");
-  const whatsapp = new FauxFournisseur("whatsapp");
-  const routeur = creerRouteur({
-    acces: accesCanauxPg(c),
-    fournisseurs: { telegram, sms, whatsapp },
-    parametres: parametresCanauxDefaut(),
-  });
-  const bot = creerBotLivreur({ base: baseBotDepuisRpc(rpcPg(c)), routeur, parametres: parametresBotDefaut(), telegram });
-
-  const tg = (telegramId: number, o: Partial<MessageUnifie> = {}) =>
-    bot.recevoir({ telephone: null, telegramId, canal: "telegram", idExterne: prochainId(), recuLe: new Date(), ...o });
-  const parSms = (telephone: string, texte: string) =>
-    bot.recevoir({ telephone, canal: "sms", texte, idExterne: prochainId(), recuLe: new Date() });
-
-  const vers = (f: FauxFournisseur, id: number) => f.envoyes.filter((e) => e.telegramId === id);
-  const dernier = (id: number) => vers(telegram, id).at(-1)!;
-  const toutTexte = (id: number) => vers(telegram, id).map((e) => e.texte).join("\n---\n");
-  return { telegram, sms, whatsapp, bot, tg, parSms, vers, dernier, toutTexte };
-}
+import { ARRIVEE, PRES, courseEnRecherche, livreurActif, position } from "./aide-bot";
+import { monter } from "./harnais-bot";
 
 const ligne = async (c: pg.Client, sql: string, params: unknown[] = []) => (await c.query(sql, params)).rows[0];
 

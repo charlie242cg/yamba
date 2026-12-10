@@ -1,17 +1,10 @@
 import "server-only";
 import { depuisTelegram, type BotLivreur } from "@yamba/coeur";
-import { timingSafeEqual } from "node:crypto";
+import { memeSecret } from "./secret";
 
 export interface ReponseWebhook {
   status: number;
   corps: string;
-}
-
-function memeSecret(recu: string | null, attendu: string): boolean {
-  if (!recu) return false;
-  const a = Buffer.from(recu);
-  const b = Buffer.from(attendu);
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**
