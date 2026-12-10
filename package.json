@@ -2,7 +2,7 @@
   "name": "yamba",
   "private": true,
   "version": "0.1.0",
-  "description": "Yamba : plateforme de livraison à la demande à Brazzaville",
+  "description": "Yamba : plateforme de livraison Ã  la demande Ã  Brazzaville",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -13,6 +13,8 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
+    "db:sauvegarde": "node scripts/sauvegarde.mjs",
+    "db:verifier-sauvegarde": "node scripts/sauvegarde.mjs --verifier",
     "test": "npm run test:coeur && npm run test:db",
     "test:coeur": "vitest run --project coeur",
     "test:db": "vitest run --project db"

@@ -25,6 +25,7 @@ const MOTIFS: Record<string, string> = {
   numero_non_conforme: "Le numéro de cette ligne n'est pas celui qui est enregistré : à vérifier avant tout paiement.",
   versements_geles: "Les versements de ce livreur sont gelés (ticket en cours).",
   reference_deja_utilisee: "Cette référence a déjà servi pour un autre versement.",
+  solde_insuffisant: "Le solde du compte est inférieur à ce montant : rien n'a été enregistré.",
   ecritures_invalides: "Les écritures calculées ne correspondent pas au versement.",
 };
 

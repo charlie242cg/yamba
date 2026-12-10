@@ -18,6 +18,7 @@ export * from "./attribution";
 export * from "./ia";
 export * from "./client";
 export * from "./paiement";
+export * from "./administration";
 
 export { creerDevis } from "./devis";
 export type {

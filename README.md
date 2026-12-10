@@ -276,6 +276,53 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
 - **Opérateur** : demandé au client (MTN ou Airtel), jamais deviné d'après le préfixe du numéro.
 - **Textes** (demande de paiement, échec, délai dépassé, paiement tardif) : provisoires, à relire.
 
+## Administration et lancement (étape 10)
+
+Code : `packages/coeur/src/administration/`, migration `20261211000100_administration.sql`, route `/api/planifie`,
+script `scripts/sauvegarde.mjs`. Tests : `tests/db/administration.test.ts`.
+
+- **Grand livre à la livraison.** Jusqu'ici, rien n'écrivait l'argent d'une course livrée dans le grand livre en
+  production (seuls les tests le faisaient). Désormais, dès qu'un livreur livre, le gain, la commission, la réserve, les
+  espèces tenues, l'article du commerçant et le bonus de parrainage sont inscrits (`comptabiliserLivraison`). Le suivi
+  de chaque minute rattrape toute course oubliée. Rejouer ne crée jamais de doublon.
+  - L'**article prépayé** n'est inscrit que si le client l'a vraiment payé (le paiement doit couvrir course + article).
+    Sinon rien n'est inscrit et l'administrateur est alerté : Yamba ne doit pas à un commerçant ce qu'elle n'a pas reçu.
+- **Tâches planifiées** : `POST /api/planifie?tache=<nom>` avec l'en-tête `x-cron-secret` (même `CRON_SECRET` que
+  l'attribution), heure de Brazzaville :
+
+  | Tâche | Quand | Rôle |
+  |---|---|---|
+  | `suivi` | chaque minute | inscrit les livraisons, contrôle la santé, alerte une seule fois par problème |
+  | `veille` | 20 h | la veille d'un jour de paiement : liste à payer pour l'administrateur, « Versement prévu » aux livreurs |
+  | `soir` | 23 h | règlement (calcule, ne paie jamais), réconciliation, rapport du jour |
+  | `purge` | 3 h | efface positions (90 jours) et messages (12 mois) trop anciens |
+
+- **Réconciliation du soir** (`reconciliation`) : chaque course livrée a ses écritures ; une course payée en ligne a un
+  paiement confirmé qui couvre son prix ; la somme des écritures d'une livraison vaut ce que le client a payé (0 pour des
+  espèces) ; chaque versement payé a sa sortie dans le grand livre ; aucun paiement n'est bloqué depuis plus d'une heure.
+  Un écart crée une alerte grave et part chez l'administrateur.
+- **Commandes de l'administrateur** (Telegram, uniquement pour les comptes administrateur ; les autres n'obtiennent
+  aucune réponse) : `/versements`, `/paye <code> <référence>`, `/rapport`, `/reconciliation`, `/alertes`, `/traite <code>`,
+  `/sante`, `/aide`. `/paye` refuse tout versement supérieur au solde du compte (`solde_insuffisant`).
+- **Sauvegardes** : `npm run db:sauvegarde` écrit `sauvegardes/yamba-<date>.sql` (dossier ignoré par git : données
+  personnelles). `npm run db:verifier-sauvegarde` la restaure dans une base jetable et compare les comptes et le solde
+  total du grand livre. En ligne : mettre `DATABASE_URL` et avoir `pg_dump`.
+
+### Ce qui n'est pas fait ou pas vérifié (étape 10)
+
+- **Aucune semaine de courses réelles** n'a eu lieu : c'est le critère d'acceptation de l'étape. Tout est testé sur des
+  courses de test.
+- **Planificateur non branché** : les quatre appels `/api/planifie` doivent être programmés sur le serveur en ligne.
+- **Suppléments d'attente et de retour** : aucun état de course ne les enregistre encore, ils ne sont donc pas inscrits
+  dans le grand livre. Une **annulation avec frais** (livreur en route) et un **colis retourné** non plus : à traiter
+  à la main tant que ce n'est pas branché.
+- **Mode dégradé de Yabetoo** : si Yabetoo tombe, les paiements bloqués sont signalés (`sante`), mais le bot ne bascule
+  pas automatiquement sur « espèces seulement ».
+- **Authentification renforcée de l'administrateur** (double vérification) et **limite de 30 messages par minute** :
+  non faites. Une commande n'est acceptée que du compte Telegram lié à une fiche administrateur.
+- **La restauration** a été vérifiée sur la base locale seulement, pas sur la base en ligne.
+- **Textes** des messages d'administration : provisoires, à relire.
+
 ## Conventions
 
 - Tables et colonnes en `snake_case` sans accents (`ecritures`, `cree_le`, `destinataire_tel`).

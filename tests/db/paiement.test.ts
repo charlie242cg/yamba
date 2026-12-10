@@ -500,6 +500,8 @@ describe("listes à payer à la main (versements et remboursements)", () => {
       const livreur = await livreurAvecMomo(c, momo);
       const autre = await livreurAvecMomo(c, telClient());
       const v = await versement(c, { beneficiaire: livreur, numero: momo, montant: 7000 });
+      // Le livreur a bien 7 000 FCFA à son compte : depuis l'étape 10, on ne paie jamais plus que le solde.
+      await c.query("select public.poster_ecritures($1::jsonb)", [JSON.stringify([{ compte: `livreur:${livreur}`, montant: 7000, type: "gain_course", cle_unique: `credit:${livreur}` }])]);
       const appeler = async (ecritures: unknown[]) =>
         (await c.query("select public.versement_marquer_paye($1, 'MP-ECR-1', $2, $3::jsonb) as r", [v, adm, JSON.stringify(ecritures)])).rows[0].r;
       const e = (compte: string, montant: number, cle: string) => ({ compte, montant, type: "versement_livreur", cle_unique: cle });
@@ -509,7 +511,7 @@ describe("listes à payer à la main (versements et remboursements)", () => {
       expect(await appeler([e(`livreur:${autre}`, -7000, "k3")])).toMatchObject({ ok: false, code: "ecritures_invalides" });
       expect(await appeler([e(`livreur:${livreur}`, -7000, "k4"), e("reserve", 7000, "k5")])).toMatchObject({ ok: false, code: "ecritures_invalides" });
       expect(await appeler([e(`livreur:${livreur}`, -7000, "k6")])).toMatchObject({ ok: true });
-      expect(await nbEcritures(c)).toBe(1);
+      expect(await nbEcritures(c)).toBe(2); // le crédit de départ + la sortie du versement
     });
   });
 });

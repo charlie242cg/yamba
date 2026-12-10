@@ -15,3 +15,6 @@ next-env.d.ts
 .DS_Store
 *.log
 .vscode/
+
+# Sauvegardes de la base : elles contiennent des donnees personnelles, jamais dans le depot
+sauvegardes/

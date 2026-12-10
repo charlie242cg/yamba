@@ -1,11 +1,13 @@
 import "server-only";
 import { after } from "next/server";
 import {
+  baseAdministrationDepuisRpc,
   baseAttributionDepuisRpc,
   basePaiementDepuisRpc,
   baseBotDepuisRpc,
   baseClientDepuisRpc,
   creerAttribution,
+  creerServiceAdministration,
   creerBotClient,
   creerBotLivreur,
   creerRouteur,
@@ -22,6 +24,7 @@ import {
   lireParametresCanaux,
   lireParametresClient,
   type Attribution,
+  type ServiceAdministration,
   type Fournisseur,
   type FournisseurIA,
 } from "@yamba/coeur";
@@ -92,13 +95,19 @@ export async function assembler() {
   // Le bot et l'attribution se servent l'un l'autre : le bot demande l'heure estimée et le recalcul du score,
   // l'attribution demande au bot d'envoyer les propositions.
   const attributionPrete: { courante?: Attribution } = {};
+  const administrationPrete: { courante?: ServiceAdministration } = {};
   const bot = creerBotLivreur({
     base: baseBotDepuisRpc(rpc),
     routeur,
     parametres: lireParametresBot(valeurs),
     telegram,
     apresAcceptation: (course, livreur) => attributionPrete.courante!.fixerHeureEstimee(course, livreur),
-    apresLivraison: (livreur) => attributionPrete.courante!.recalculerLivreur(livreur),
+    apresLivraison: async (livreur, course) => {
+      // L'argent d'abord : si le score échoue, la course est quand même inscrite (le suivi de chaque minute rattrape le reste).
+      await administrationPrete.courante!.comptabiliser(course);
+      await attributionPrete.courante!.recalculerLivreur(livreur);
+    },
+    administration: (texte, adminId) => administrationPrete.courante!.commande(texte, adminId),
   });
   const attribution = creerAttribution({
     base: baseAttributionDepuisRpc(rpc),
@@ -109,6 +118,25 @@ export async function assembler() {
     alerter: (texte) => bot.alerterAdmins(texte),
   });
   attributionPrete.courante = attribution;
+
+  // Administration (étape 10) : grand livre à la livraison, règlement du soir, réconciliation, rapport, commandes /.
+  const baseAdmin = baseAdministrationDepuisRpc(rpc);
+  const baseBotAdmin = baseBotDepuisRpc(rpc);
+  const baseLivraison = basePaiementDepuisRpc(rpc);
+  const administration = creerServiceAdministration({
+    base: baseAdmin,
+    paiements: baseLivraison,
+    parametres: async () => lireParametresArgent((await accesDevisSupabase().lireParametres()).valeurs),
+    avertirAdmins: async (texte) => {
+      for (const id of await baseBotAdmin.admins()) {
+        await routeur.envoyer({ personneId: id, modele: "bot_reponse", variables: { texte }, repondreSur: "telegram" });
+      }
+    },
+    avertirLivreur: async (livreur, texte) => {
+      await routeur.envoyer({ personneId: livreur, modele: "bot_reponse", variables: { texte } });
+    },
+  });
+  administrationPrete.courante = administration;
 
   // Paiement en ligne (étape 9). Le service et le bot client se servent l'un l'autre : le bot demande le paiement, le service
   // lui dit le résultat (après avoir revérifié chez Yabetoo). La confirmation (30 à 60 s) tourne après la réponse au client.
@@ -163,5 +191,5 @@ export async function assembler() {
   const baseBot = baseBotDepuisRpc(rpc);
   const estLivreur = async (telephone: string) => (await baseBot.trouverPersonne(telephone))?.livreur_statut != null;
 
-  return { telegram, bot, botLivreur: bot, botClient, paiements, attribution, routeur, estLivreur };
+  return { telegram, bot, botLivreur: bot, botClient, paiements, attribution, administration, routeur, estLivreur };
 }

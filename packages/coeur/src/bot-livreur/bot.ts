@@ -39,6 +39,8 @@ export interface OptionsBotLivreur {
   apresLivraison?: (livreur: string, course: string) => Promise<unknown>;
   /** Où écrire une erreur d'un de ces deux appels : elle ne doit jamais empêcher de répondre au livreur. */
   journaliser?: (message: string) => void;
+  /** Commandes d'administration (« /versements », « /rapport »…) : reçoit le texte et l'administrateur, renvoie la réponse. */
+  administration?: (texte: string, adminId: string) => Promise<{ texte: string } | null>;
 }
 
 export interface InfosProposition {
@@ -513,7 +515,11 @@ export function creerBotLivreur(o: OptionsBotLivreur) {
     }
     if (m.bouton?.startsWith("parrain_non:")) return void (await dire(personneId, "C'est noté, merci."));
 
-    if ((await base.admins()).includes(personneId) && (await admin(m, personneId))) return;
+    if ((await base.admins()).includes(personneId)) {
+      if (await admin(m, personneId)) return;
+      const rep = m.texte && o.administration ? await o.administration(m.texte, personneId) : null;
+      if (rep) return void (await dire(personneId, rep.texte));
+    }
 
     const info = await base.menuInfo(personneId);
     // L'inscription se fait uniquement par Telegram : un SMS d'un numéro qui n'est pas livreur est ignoré.

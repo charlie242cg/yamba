@@ -14,9 +14,10 @@ import {
 
 // Les 23 tables de la section 13 (noms sans accents) + `transitions_course` (étape 3, états d'une course)
 // + `bot_etats` et `bot_tentatives_code` (étape 6, conversation du bot et essais de code de remise)
-// + `conversations_client` et `commandes_perdues` (étape 8, parcours du client).
+// + `conversations_client` et `commandes_perdues` (étape 8, parcours du client)
+// + `alertes_admin` (étape 10, alertes de l'administrateur).
 const TABLES_ATTENDUES = [
-  "arrets", "bot_etats", "bot_tentatives_code", "commandes_perdues", "commercants", "consentements",
+  "alertes_admin", "arrets", "bot_etats", "bot_tentatives_code", "commandes_perdues", "commercants", "consentements",
   "conversations_client", "courses", "devis", "documents_livreur",
   "ecritures", "evenements_course", "fiches_confiance", "incidents", "journal_ia", "livreurs",
   "messages", "modeles_messages", "notes", "paiements", "parametres", "personnes", "positions",
