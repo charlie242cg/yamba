@@ -219,13 +219,62 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
 - **L'adaptateur d'IA n'a jamais parlé à un vrai fournisseur** (aucune clé). Il est testé avec un faux `fetch`.
 - **Formats WhatsApp et SMS supposés** (voir `adaptateurs/`) : à vérifier avec leurs vraies notifications.
 - **Envoi réel WhatsApp et SMS** : pas écrit. **Transcription des vocaux** : pas écrite.
-- **Paiement en ligne** : étape 9. D'ici là, le bot annonce que le paiement en ligne est indisponible, et les espèces
-  ne sont acceptées que pour un client « fiable » (plafond 30 000 FCFA).
+- **Paiement en ligne** : voir l'étape 9 ci-dessous. Sans clés Yabetoo, le bot annonce que le paiement en ligne est
+  indisponible, et les espèces ne sont acceptées que pour un client « fiable » (plafond 30 000 FCFA).
 - **Annulation après paiement ou livreur en route** : un ticket est ouvert, aucun montant n'est calculé
-  automatiquement. `versements_geles` devra être respecté par les listes de versements (étapes 9 et 10).
+  automatiquement. `versements_geles` est respecté par les listes de versements (étape 9).
 - **Adresses en texte** : résolues au centre de la zone, et annoncées comme approximatives.
 - **« Programmer »** : réservé à la V2. Priorité des Premium et garantie du parrain : toujours à faire.
 - **Textes provisoires** (consentement, messages) : à relire.
+
+## Paiement Yabetoo et listes à payer à la main (étape 9)
+
+- **Pas de lien : une demande sur le téléphone.** Yabetoo fonctionne de serveur à serveur : le bot demande « MTN ou
+  Airtel ? », le serveur crée l'intention de paiement, puis la confirme, et le client reçoit une demande Mobile Money
+  sur son téléphone (le payeur est l'expéditeur ou le destinataire, au choix de l'expéditeur). C'est un écart voulu avec
+  le cahier, qui parlait d'un lien : le guide d'intégration fourni décrit ce mode.
+- **Le montant vient toujours du devis enregistré.** La fonction SQL `paiement_creer` n'accepte aucun montant. Une seule
+  demande à la fois par course (anti double prélèvement) ; 15 minutes de validité (`paiement.expiration_min`).
+- **Un paiement n'est « confirmé » qu'après revérification chez Yabetoo** (`service.verifier`, seul chemin de
+  confirmation) : ni le message du client, ni le corps de la notification, ni la réponse de la confirmation ne
+  suffisent. Le statut ET le montant relus doivent correspondre.
+- **Trois chemins, un seul effet** : la réponse de la confirmation, la notification `POST /api/yabetoo` (signature
+  HMAC-SHA256 sur le corps brut, fenêtre de 5 minutes, comparaison en temps constant) et le passage périodique
+  (`/api/attribution` revérifie après 2 minutes, expire après 15). Rejouer l'un ou l'autre ne change rien.
+- **Jamais d'expiration sans réponse de Yabetoo.** S'il est injoignable à l'heure d'expirer, on attend : un paiement
+  peut avoir réussi sans que nous le sachions. Une coupure réseau pendant la confirmation ne marque pas « échoué » non plus.
+- **Paiement réussi après l'expiration** : l'argent reçu est enregistré (`confirme`), la course reste annulée, aucun
+  mouvement automatique, un ticket de niveau 2 « paiement_tardif » est ouvert et les administrateurs sont alertés.
+- **Le serveur n'envoie jamais d'argent.** Le client Yabetoo (`paiement/yabetoo.ts`) n'a que trois opérations : créer,
+  confirmer, relire. Un test vérifie ses trois seules adresses, et qu'aucun fichier du cœur ni du site ne contient
+  d'appel de remboursement, de versement ou de transfert.
+- **Listes à payer à la main** (`versements_a_payer`) : le numéro doit être celui enregistré (livreur, commerçant) ou, pour
+  un remboursement, celui du payeur. Sinon la ligne passe dans `a_verifier` et la base refuse de la marquer payée.
+  Les livreurs dont les versements sont gelés (ticket de niveau 3) n'y figurent pas non plus.
+- **Saisie de la référence** (`enregistrerVersementPaye`) : réservée à un administrateur ; le versement passe à
+  « payé » et le grand livre est écrit dans la même transaction. Sans référence, rien n'est payé ; une référence ne sert
+  qu'une fois ; la base refuse des écritures qui ne retirent pas exactement le montant du compte du bénéficiaire.
+- **Variables** (serveur en ligne seulement, jamais dans le dépôt) : `YABETOO_SECRET_KEY`, `YABETOO_WEBHOOK_SECRET`,
+  `YABETOO_EMAIL_RECU`, `YABETOO_BASE_URL` (bac à sable par défaut ; la production se choisit en changeant cette seule
+  adresse). Sans clé et adresse de reçu, le paiement en ligne reste fermé. Enregistrer chez Yabetoo l'adresse
+  `https://<domaine>/api/yabetoo`.
+- **Durée** : la confirmation chez Yabetoo prend 30 à 60 s et tourne après la réponse au client (`after()`), donc les
+  routes `/api/whatsapp`, `/api/sms` et `/api/yabetoo` déclarent `maxDuration = 60`.
+
+### Ce qui n'est pas fait ou pas vérifié (étape 9)
+
+- **Aucun paiement réel n'a été fait.** Le critère « encaissement réel de 100 FCFA vérifié » reste à faire avec vos
+  clés du bac à sable puis de production. Tout le reste est testé contre une fausse Yabetoo.
+- **Formes de réponse de Yabetoo** : elles viennent du guide fourni (observées en bac à sable), pas d'un appel réel de
+  ce projet. Le code accepte plusieurs variantes. Si Yabetoo ne renvoie pas de montant, le paiement est confirmé sans
+  comparaison (le montant a été fixé par nous à la création) ; s'il en renvoie un différent, rien n'est validé.
+- **Frais Yabetoo** par encaissement : non intégrés au prix ni à la commission (cahier, section 17).
+- **Nom du titulaire du numéro Mobile Money** d'un livreur (vérification à l'inscription) : toujours manuelle.
+- **Pas de saisie des références par WhatsApp ou Telegram** : les fonctions existent (cœur + base), le bot administrateur
+  qui les appelle arrive à l'étape 10, avec les rapports et la réconciliation du soir.
+- **Remboursement « tardif »** et **annulation après paiement** : décidés à la main par un conseiller (ticket).
+- **Opérateur** : demandé au client (MTN ou Airtel), jamais deviné d'après le préfixe du numéro.
+- **Textes** (demande de paiement, échec, délai dépassé, paiement tardif) : provisoires, à relire.
 
 ## Conventions
 

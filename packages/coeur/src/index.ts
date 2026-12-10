@@ -17,6 +17,7 @@ export * from "./bot-livreur";
 export * from "./attribution";
 export * from "./ia";
 export * from "./client";
+export * from "./paiement";
 
 export { creerDevis } from "./devis";
 export type {

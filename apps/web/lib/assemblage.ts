@@ -1,6 +1,8 @@
 import "server-only";
+import { after } from "next/server";
 import {
   baseAttributionDepuisRpc,
+  basePaiementDepuisRpc,
   baseBotDepuisRpc,
   baseClientDepuisRpc,
   creerAttribution,
@@ -8,6 +10,12 @@ import {
   creerBotLivreur,
   creerRouteur,
   creerServiceIA,
+  creerServicePaiement,
+  creerYabetoo,
+  type BotClient,
+  type PasserellePaiement,
+  type ServicePaiement,
+  type Yabetoo,
   lireParametresArgent,
   lireParametresAttribution,
   lireParametresBot,
@@ -56,6 +64,18 @@ function fournisseurIA(): FournisseurIA {
 }
 
 /**
+ * Yabetoo n'est ouvert que si la clé secrète ET l'adresse de reçu sont configurées (variables du serveur en ligne, jamais
+ * dans le dépôt). Sinon le bot dit « paiement en ligne indisponible » et seuls les clients fiables paient en espèces.
+ * Le bac à sable est l'adresse par défaut : la production se choisit en changeant YABETOO_BASE_URL.
+ */
+function fournisseurYabetoo(): Yabetoo | null {
+  const cle = process.env.YABETOO_SECRET_KEY;
+  const emailRecu = process.env.YABETOO_EMAIL_RECU;
+  if (!cle || !emailRecu) return null;
+  return creerYabetoo({ cleSecrete: cle, urlBase: process.env.YABETOO_BASE_URL ?? "https://pay.sandbox.yabetoopay.com", emailRecu });
+}
+
+/**
  * Monte le bot livreur et l'attribution avec les vrais services (base Supabase, Telegram). Les paramètres sont relus
  * à chaque appel : modifier un tarif ou un délai dans la table `parametres` s'applique tout de suite.
  */
@@ -90,8 +110,30 @@ export async function assembler() {
   });
   attributionPrete.courante = attribution;
 
-  // Parcours client (WhatsApp, SMS) : l'IA comprend, le code décide. Pas de passerelle de paiement avant l'étape 9 :
-  // le bot dit alors que le paiement en ligne est indisponible et propose les espèces aux clients fiables.
+  // Paiement en ligne (étape 9). Le service et le bot client se servent l'un l'autre : le bot demande le paiement, le service
+  // lui dit le résultat (après avoir revérifié chez Yabetoo). La confirmation (30 à 60 s) tourne après la réponse au client.
+  const yabetoo = fournisseurYabetoo();
+  const botClientPret: { courant?: BotClient } = {};
+  const paiements: ServicePaiement | null = yabetoo
+    ? creerServicePaiement({
+        base: basePaiementDepuisRpc(rpc),
+        yabetoo,
+        arrierePlan: (travail) => after(() => travail),
+        surResultat: (issue, info) => botClientPret.courant!.paiementTermine(issue, info),
+        alerter: (texte) => bot.alerterAdmins(texte),
+      })
+    : null;
+  const passerelle: PasserellePaiement | null = paiements
+    ? {
+        demander: async (d) => {
+          const r = await paiements.demander({ course: d.course, payeurTel: d.payeurTel, operateur: d.operateur });
+          return r.ok ? { ok: true, demarrer: r.demarrer } : { ok: false, code: r.code };
+        },
+      }
+    : null;
+
+  // Parcours client (WhatsApp, SMS) : l'IA comprend, le code décide. Sans Yabetoo configuré, le bot dit que le paiement en
+  // ligne est indisponible et propose les espèces aux clients fiables.
   const baseClient = baseClientDepuisRpc(rpc);
   const botClient = creerBotClient({
     base: baseClient,
@@ -113,11 +155,13 @@ export async function assembler() {
     devis: accesDevisSupabase(),
     parametres: lireParametresClient(valeurs),
     argent: lireParametresArgent(valeurs),
+    ...(passerelle ? { paiement: passerelle } : {}),
     lienSuivi: (jeton) => `${exiger("APP_URL").replace(/\/$/, "")}/suivi/${jeton}`,
     apresNote: (livreur) => attribution.recalculerLivreur(livreur),
   });
+  botClientPret.courant = botClient;
   const baseBot = baseBotDepuisRpc(rpc);
   const estLivreur = async (telephone: string) => (await baseBot.trouverPersonne(telephone))?.livreur_statut != null;
 
-  return { telegram, bot, botLivreur: bot, botClient, attribution, routeur, estLivreur };
+  return { telegram, bot, botLivreur: bot, botClient, paiements, attribution, routeur, estLivreur };
 }

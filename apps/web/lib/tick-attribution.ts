@@ -1,5 +1,5 @@
 import "server-only";
-import type { Attribution, BotClient } from "@yamba/coeur";
+import type { Attribution, BotClient, ServicePaiement } from "@yamba/coeur";
 import { memeSecret } from "./secret";
 
 export interface ReponseTick {
@@ -18,6 +18,8 @@ export async function executerTick(opts: {
   secretRecu: string | null;
   attribution: Attribution;
   client?: Pick<BotClient, "tick" | "verifierBudgetIA">;
+  /** Revérification des paiements en attente (filet de sécurité de la notification) et expiration à 15 minutes. */
+  paiement?: Pick<ServicePaiement, "tick"> | null;
   /** Vérifier aussi le coût de l'IA (à demander une fois par heure, pas à chaque passage). */
   budget?: boolean;
   journaliser?: (message: string) => void;
@@ -38,6 +40,14 @@ export async function executerTick(opts: {
     } catch (e) {
       journal(`Tâches client : ${e instanceof Error ? e.message : String(e)}`);
       corps.client = "erreur";
+    }
+  }
+  if (opts.paiement) {
+    try {
+      corps.paiement = await opts.paiement.tick();
+    } catch (e) {
+      journal(`Paiements : ${e instanceof Error ? e.message : String(e)}`);
+      corps.paiement = "erreur";
     }
   }
   return { status: 200, corps: JSON.stringify(corps) };

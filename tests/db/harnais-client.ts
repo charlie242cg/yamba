@@ -1,9 +1,12 @@
 import type pg from "pg";
 import {
+  basePaiementDepuisRpc,
   baseClientDepuisRpc,
   creerBotClient,
   creerRouteur,
   creerServiceIA,
+  creerServicePaiement,
+  FauxYabetoo,
   type MessageUnifie,
   type PasserellePaiement,
 } from "../../packages/coeur/src";
@@ -42,11 +45,29 @@ export function monterClient(c: pg.Client, o: { sansPasserelle?: boolean; ia?: O
     decalageMs += secondes * 1000;
   };
 
-  const liens: Array<{ courseId: string; numero: string; montant: number; payeurTel: string }> = [];
+  // Paiement : le vrai service (vraie base) devant une fausse Yabetoo. Le travail « en arrière-plan » (confirmation de 30 à
+  // 60 s chez Yabetoo) est attendu à la fin de chaque message reçu, pour que les tests restent déterministes.
+  const yabetoo = new FauxYabetoo();
+  const enCours: Promise<unknown>[] = [];
+  const attendre = async () => {
+    while (enCours.length > 0) await enCours.shift();
+  };
+  const alertes: string[] = [];
+  const journalPaiement: string[] = [];
+  const botRef: { courant?: ReturnType<typeof creerBotClient> } = {};
+  const paiements = creerServicePaiement({
+    base: basePaiementDepuisRpc(rpc),
+    yabetoo,
+    arrierePlan: (p) => void enCours.push(p),
+    surResultat: (issue, info) => botRef.courant!.paiementTermine(issue, info),
+    alerter: async (texte) => void alertes.push(texte),
+    journaliser: (m) => void journalPaiement.push(m),
+    maintenant: () => horloge(),
+  });
   const passerelle: PasserellePaiement = {
-    creerLien: async (d) => {
-      liens.push(d);
-      return { url: `https://paiement.test/${d.numero}` };
+    demander: async (d) => {
+      const r = await paiements.demander({ course: d.course, payeurTel: d.payeurTel, operateur: d.operateur });
+      return r.ok ? { ok: true, demarrer: r.demarrer } : { ok: false, code: r.code };
     },
   };
   const scores: string[] = [];
@@ -66,6 +87,8 @@ export function monterClient(c: pg.Client, o: { sansPasserelle?: boolean; ia?: O
     },
   });
 
+  botRef.courant = bot;
+
   const message = (canal: "whatsapp" | "sms", telephone: string, o2: Partial<MessageUnifie>): MessageUnifie => ({
     telephone,
     canal,
@@ -73,12 +96,21 @@ export function monterClient(c: pg.Client, o: { sansPasserelle?: boolean; ia?: O
     recuLe: new Date(),
     ...o2,
   });
-  const wa = (telephone: string, o2: Partial<MessageUnifie> = {}) => bot.recevoir(message("whatsapp", telephone, o2));
-  const parSms = (telephone: string, o2: Partial<MessageUnifie> = {}) => bot.recevoir(message("sms", telephone, o2));
+  const wa = async (telephone: string, o2: Partial<MessageUnifie> = {}) => {
+    await bot.recevoir(message("whatsapp", telephone, o2));
+    await attendre();
+  };
+  const parSms = async (telephone: string, o2: Partial<MessageUnifie> = {}) => {
+    await bot.recevoir(message("sms", telephone, o2));
+    await attendre();
+  };
   const texte = (f: FauxFournisseur, tel: string) => f.envoyes.filter((e) => e.telephone === tel);
   const dernier = (f: FauxFournisseur, tel: string) => texte(f, tel).at(-1)!;
   const toutTexte = (f: FauxFournisseur, tel: string) => texte(f, tel).map((e) => e.texte).join("\n---\n");
   const boutons = (f: FauxFournisseur, tel: string) => (dernier(f, tel).boutons ?? []).map((b) => b.id);
 
-  return { whatsapp, sms, telegram, routeur, bot, base, rpc, fauxIA, liens, scores, avancerHorloge, horloge, wa, parSms, texte, dernier, toutTexte, boutons };
+  return {
+    whatsapp, sms, telegram, routeur, bot, base, rpc, fauxIA, yabetoo, paiements, attendre, alertes, journalPaiement,
+    scores, avancerHorloge, horloge, wa, parSms, texte, dernier, toutTexte, boutons,
+  };
 }

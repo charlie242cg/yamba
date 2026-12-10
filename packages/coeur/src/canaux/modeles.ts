@@ -91,7 +91,36 @@ export const MODELES: Record<string, Modele> = {
     texte: "Ce prix n'est plus valable (il l'est 15 minutes). Voulez-vous refaire une demande ?",
     boutons: [{ id: "envoyer", libelle: "Envoyer un colis" }],
   },
-  lien_paiement: { texte: "Payez {prix} FCFA ici : {lien}. Le lien expire dans 15 minutes. La recherche du livreur démarre dès le paiement." },
+  choisir_operateur: {
+    texte: "Pour payer {prix} FCFA par Mobile Money : sur quel réseau est {payeur} ?",
+    boutons: [
+      { id: "op_mtn", libelle: "MTN" },
+      { id: "op_airtel", libelle: "Airtel" },
+      { id: "annuler", libelle: "Annuler" },
+    ],
+  },
+  demande_paiement: {
+    texte:
+      "Une demande de {prix} FCFA arrive sur {payeur} ({operateur}). Entrez le code secret Mobile Money pour confirmer. La demande reste valable 15 minutes. Le paiement est confirmé automatiquement, inutile d'envoyer une capture.",
+  },
+  paiement_deja_en_cours: {
+    texte: "Une demande de paiement est déjà envoyée : regardez votre téléphone et entrez le code secret Mobile Money. Elle reste valable 15 minutes.",
+  },
+  paiement_confirme: { texte: "Paiement de {prix} FCFA reçu. Nous cherchons un livreur pour la course {numero}. Suivi : {lien}" },
+  paiement_echoue: {
+    texte: "Le paiement de la course {numero} n'a pas abouti. Si une somme a été débitée, écrivez « conseiller » : nous la vérifions. Voulez-vous réessayer ?",
+    boutons: [
+      { id: "payer", libelle: "Réessayer" },
+      { id: "annuler", libelle: "Annuler" },
+    ],
+  },
+  paiement_expire: {
+    texte: "Le délai de paiement de la course {numero} est dépassé et la course est annulée. Si une somme a été débitée, écrivez « conseiller ». Vous pouvez refaire une demande.",
+    boutons: [{ id: "envoyer", libelle: "Envoyer un colis" }],
+  },
+  paiement_tardif: {
+    texte: "Votre paiement pour la course {numero} est arrivé après l'annulation de la course. Un conseiller vérifie et vous répond {delai}.",
+  },
   paiement_indisponible: {
     texte: "Le paiement en ligne est momentanément indisponible. Un client fiable peut payer en espèces ; sinon, réessayez dans quelques minutes.",
   },

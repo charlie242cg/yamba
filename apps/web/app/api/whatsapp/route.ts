@@ -5,6 +5,8 @@ import { exiger } from "@/lib/env";
 import { traiterWebhookMessages } from "@/lib/webhook-messages";
 
 export const dynamic = "force-dynamic";
+// Le paiement (confirmation chez Yabetoo, 30 à 60 s) se termine après la réponse : la fonction doit pouvoir durer.
+export const maxDuration = 60;
 
 /**
  * Notification WhatsApp. ⚠ Le mécanisme de signature du fournisseur n'est pas vérifié (voir

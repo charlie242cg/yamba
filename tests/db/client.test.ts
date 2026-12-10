@@ -97,12 +97,39 @@ describe("parcours client sur WhatsApp et SMS (étape 8)", () => {
         expect(devis.texte).toMatch(/position partagée → position partagée, [\d,]+ km\. Prix : [\d ]+ FCFA/);
         expect(t.boutons(t.whatsapp, tel)).toEqual(["payer", "destinataire_paie", "annuler"]);
 
+        // « Payer » : on demande d'abord l'opérateur (MTN ou Airtel), aucune demande n'est encore envoyée.
         await t.wa(tel, { bouton: "payer" });
-        expect(t.dernier(t.whatsapp, tel).texte).toMatch(/^Payez [\d ]+ FCFA ici : https:\/\/paiement\.test\/YB-/);
+        expect(t.dernier(t.whatsapp, tel).texte).toMatch(/^Pour payer [\d ]+ FCFA par Mobile Money : sur quel réseau est votre numéro \?$/);
+        expect(t.boutons(t.whatsapp, tel)).toEqual(["op_mtn", "op_airtel", "annuler"]);
+        expect(t.yabetoo.appels).toHaveLength(0);
+
+        t.yabetoo.confirmation = "pending"; // le client n'a pas encore validé sur son téléphone
+        await t.wa(tel, { bouton: "op_mtn" });
+        expect(t.dernier(t.whatsapp, tel).texte).toMatch(/^Une demande de [\d ]+ FCFA arrive sur votre numéro \(MTN\)\./);
         const course = (await c.query("select c.statut, c.mode_paiement_course, c.destinataire_tel, d.prix from public.courses c join public.devis d on d.id = c.devis_id")).rows[0];
         expect(course).toMatchObject({ statut: "attente_paiement", mode_paiement_course: "en_ligne", destinataire_tel: "+242066123456" });
-        expect(t.liens).toHaveLength(1);
-        expect(t.liens[0]).toMatchObject({ montant: Number(course.prix), payeurTel: tel });
+        expect((await c.query("select statut from public.paiements")).rows).toEqual([{ statut: "en_attente" }]);
+        // La demande part chez Yabetoo pour le montant du devis, sur le numéro du client, avec l'opérateur choisi.
+        const [intention] = [...t.yabetoo.intentions.values()];
+        expect(t.yabetoo.intentions.size).toBe(1);
+        expect(intention).toMatchObject({ montant: Number(course.prix), msisdn: tel.slice(1), operateur: "mtn" });
+        expect(intention!.id).toMatch(/^pi_/);
+
+        // Le client valide sur son téléphone : la notification déclenche une revérification auprès de Yabetoo, le paiement
+        // est confirmé, la recherche démarre et le client en est prévenu.
+        t.yabetoo.valider(intention!.id);
+        const r = await t.paiements.traiterNotification(intention!.id);
+        expect(r).toMatchObject({ trouve: true, resultat: { etat: "confirme" } });
+        await t.attendre();
+        expect((await c.query("select statut, montant::int, reference_yabetoo, charge_yabetoo from public.paiements")).rows[0]).toMatchObject({
+          statut: "confirme", montant: Number(course.prix), reference_yabetoo: intention!.id, charge_yabetoo: `ch_faux_${intention!.id}`,
+        });
+        expect((await c.query("select statut from public.courses")).rows[0].statut).toBe("recherche");
+        expect(t.dernier(t.whatsapp, tel).texte).toMatch(/^Paiement de [\d ]+ FCFA reçu\. Nous cherchons un livreur pour la course YB-\d+\. Suivi : https:\/\/yamba\.test\/suivi\//);
+        // Rejouer la même notification ne change rien (pas de second message, pas de second paiement).
+        const avant = t.texte(t.whatsapp, tel).length;
+        expect(await t.paiements.traiterNotification(intention!.id)).toMatchObject({ trouve: true, resultat: { etat: "deja_traite" } });
+        expect(t.texte(t.whatsapp, tel)).toHaveLength(avant);
 
         // Le consentement est enregistré une seule fois, avec sa version.
         const consent = await c.query("select texte, version from public.consentements order by texte");
@@ -134,7 +161,12 @@ describe("parcours client sur WhatsApp et SMS (étape 8)", () => {
         const client = await clientConsentant(c);
         await t.wa(client.tel, { texte: "envoyer un colis de Poto-Poto à Bacongo, 06 612 34 56" });
         await t.wa(client.tel, { bouton: "destinataire_paie" });
-        expect(t.liens[0]!.payeurTel).toBe("+242066123456");
+        expect(t.dernier(t.whatsapp, client.tel).texte).toContain("le numéro du destinataire");
+        t.yabetoo.confirmation = "pending";
+        await t.wa(client.tel, { texte: "Airtel" }); // l'opérateur peut aussi s'écrire
+        expect(t.dernier(t.whatsapp, client.tel).texte).toContain("arrive sur le numéro du destinataire (Airtel)");
+        expect([...t.yabetoo.intentions.values()][0]).toMatchObject({ msisdn: "242066123456", operateur: "airtel" });
+        expect((await c.query("select payeur_tel, operateur from public.paiements")).rows).toEqual([{ payeur_tel: "+242066123456", operateur: "airtel" }]);
       });
     });
 

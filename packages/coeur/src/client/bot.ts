@@ -18,8 +18,15 @@ import type { ParametresClient } from "./parametres";
 export const VERSION_CONDITIONS = "v1-provisoire";
 
 export interface PasserellePaiement {
-  /** Crée un lien de paiement (étape 9 : Yabetoo). Le payeur peut être l'expéditeur ou le destinataire. */
-  creerLien(d: { courseId: string; numero: string; montant: number; payeurTel: string }): Promise<{ url: string }>;
+  /**
+   * Envoie la demande de paiement Mobile Money sur le téléphone du payeur (expéditeur ou destinataire). Le montant n'est
+   * pas donné : il vient du devis enregistré. Le résultat arrive plus tard (voir `paiementTermine`).
+   */
+  demander(d: {
+    course: string;
+    payeurTel: string;
+    operateur: "mtn" | "airtel";
+  }): Promise<{ ok: true; demarrer: () => void } | { ok: false; code: string }>;
 }
 
 export interface OptionsBotClient {
@@ -318,20 +325,82 @@ export function creerBotClient(o: OptionsBotClient) {
 
     const payeurTel = intention === "destinataire_paie" ? (d.destinataireTel as string) : e.tel;
     if (!o.paiement) return void (await dire(e.personneId, "paiement_indisponible", {}, { canal: e.canal }));
-    let url: string;
+    // On demande d'abord l'opérateur du payeur (MTN ou Airtel) : la demande part sur son téléphone, sans lien.
+    await sauver(e, "operateur", { ...d, payeurTel, payeurDestinataire: intention === "destinataire_paie" });
+    await dire(e.personneId, "choisir_operateur", { prix: espaces(d.prix), payeur: intention === "destinataire_paie" ? "le numéro du destinataire" : "votre numéro" }, { canal: e.canal });
+  }
+
+  const operateurDe = (m: MessageUnifie): "mtn" | "airtel" | null => {
+    if (m.bouton === "op_mtn") return "mtn";
+    if (m.bouton === "op_airtel") return "airtel";
+    const t = m.texte ?? "";
+    if (/\bairtel\b/i.test(t)) return "airtel";
+    if (/\b(mtn|momo)\b/i.test(t)) return "mtn";
+    return null;
+  };
+
+  /** Réponse à « MTN ou Airtel ? » : on lance la demande de paiement. */
+  async function choisirOperateur(e: Env, d: Record<string, any>) {
+    const op = operateurDe(e.m);
+    if (!op) {
+      if (e.m.bouton === "annuler" || /\bannul/i.test(e.m.texte ?? "")) return annulerCourse(e, d.course);
+      if (/\b(conseiller|humain)\b/i.test(e.m.texte ?? "")) return conseiller(e);
+      return void (await dire(e.personneId, "choisir_operateur", { prix: espaces(d.prix), payeur: d.payeurDestinataire ? "le numéro du destinataire" : "votre numéro" }, { canal: e.canal }));
+    }
+    // Première demande : la course passe à « attente de paiement » (le devis doit être encore valable). Réessai : déjà fait.
+    if (!d.enAttente) {
+      const r = await base.choisirPaiement(d.course, e.personneId, "en_ligne");
+      if (!r.ok) {
+        await base.etatEffacer(e.personneId);
+        return void (await dire(e.personneId, "devis_expire", {}, { canal: e.canal }));
+      }
+    }
+    const suite = { ...d, enAttente: true, echec: false };
+    let r: { ok: true; demarrer: () => void } | { ok: false; code: string };
     try {
-      url = (await o.paiement.creerLien({ courseId: d.course, numero: d.numero, montant: d.prix, payeurTel })).url;
+      r = await o.paiement!.demander({ course: d.course, payeurTel: d.payeurTel, operateur: op });
     } catch (err) {
-      journaliser(`Bot client : lien de paiement impossible : ${err instanceof Error ? err.message : String(err)}`);
-      return void (await dire(e.personneId, "paiement_indisponible", {}, { canal: e.canal }));
+      journaliser(`Bot client : demande de paiement impossible : ${err instanceof Error ? err.message : String(err)}`);
+      r = { ok: false, code: "indisponible" };
     }
-    const r = await base.choisirPaiement(d.course, e.personneId, "en_ligne");
-    if (!r.ok) {
-      await base.etatEffacer(e.personneId);
-      return void (await dire(e.personneId, "devis_expire", {}, { canal: e.canal }));
+    if (r.ok) {
+      await sauver(e, "paiement", suite);
+      await dire(e.personneId, "demande_paiement", { prix: espaces(d.prix), operateur: op === "mtn" ? "MTN" : "Airtel", payeur: d.payeurDestinataire ? "le numéro du destinataire" : "votre numéro" }, { canal: e.canal });
+      // Le client est prévenu : la confirmation chez Yabetoo peut partir (son résultat arrivera par `paiementTermine`).
+      return r.demarrer();
     }
-    await sauver(e, "paiement", { ...d, lien: url });
-    await dire(e.personneId, "lien_paiement", { prix: espaces(d.prix), lien: url }, { canal: e.canal });
+    await sauver(e, "paiement", { ...suite, echec: true });
+    if (r.code === "deja_en_cours") return void (await dire(e.personneId, "paiement_deja_en_cours", {}, { canal: e.canal }));
+    await dire(e.personneId, "paiement_indisponible", {}, { canal: e.canal });
+  }
+
+  /**
+   * Résultat d'un paiement, appelé par le service de paiement APRÈS vérification auprès de Yabetoo.
+   * Le bot ne confirme jamais un paiement lui-même : il ne fait que prévenir le client.
+   */
+  async function paiementTermine(
+    issue: "confirme" | "echoue" | "expire" | "tardif",
+    info: { course: string; numero: string; client: string; jeton: string; prix: number; payeur_tel: string },
+  ) {
+    const prix = espaces(info.prix);
+    if (issue === "confirme") {
+      await base.etatEffacer(info.client);
+      return void (await dire(info.client, "paiement_confirme", { numero: info.numero, prix, lien: o.lienSuivi(info.jeton) }));
+    }
+    if (issue === "echoue") {
+      await base.etatEcrire(
+        info.client,
+        "paiement",
+        { course: info.course, numero: info.numero, prix: info.prix, jeton: info.jeton, payeurTel: info.payeur_tel, enAttente: true, echec: true },
+        dureeEtat(),
+      );
+      return void (await dire(info.client, "paiement_echoue", { numero: info.numero }));
+    }
+    if (issue === "expire") {
+      await base.etatEffacer(info.client);
+      return void (await dire(info.client, "paiement_expire", { numero: info.numero }));
+    }
+    await dire(info.client, "paiement_tardif", { numero: info.numero, delai: delaiConseiller() });
   }
 
   async function annulerCourse(e: Env, course: string) {
@@ -551,6 +620,9 @@ export function creerBotClient(o: OptionsBotClient) {
       return avancer(e, c);
     }
 
+    // Réponse à « MTN ou Airtel ? » : traitée à part (les boutons y sont explicites).
+    if (etat?.etape === "operateur" && !m.position) return choisirOperateur(e, etat.donnees);
+
     const a = await interpreter(e);
     if (!a) {
       if (!m.position && !m.texte && !m.media) return;
@@ -622,8 +694,13 @@ export function creerBotClient(o: OptionsBotClient) {
       case "paiement": {
         const d = etat.donnees;
         if (i === "annuler") return annulerCourse(e, d.course);
-        // Toute autre réponse : on renvoie le même lien (il reste valable 15 minutes).
-        return void (await dire(personneId, "lien_paiement", { prix: espaces(d.prix), lien: d.lien }, { canal }));
+        // Après un échec (ou « payer » de nouveau) : on redemande l'opérateur et on renvoie une demande.
+        if (i === "payer" || d.echec) {
+          await sauver(e, "operateur", d);
+          return void (await dire(personneId, "choisir_operateur", { prix: espaces(d.prix), payeur: d.payeurDestinataire ? "le numéro du destinataire" : "votre numéro" }, { canal }));
+        }
+        // Toute autre réponse : un rappel (la demande reste valable 15 minutes).
+        return void (await dire(personneId, "paiement_deja_en_cours", {}, { canal }));
       }
       case "aucun_livreur": {
         if (i === "prevenir" || i === "confirmer") {
@@ -744,7 +821,7 @@ export function creerBotClient(o: OptionsBotClient) {
     return { alerte: true, coutParCourse: moyenne };
   }
 
-  return { recevoir, traiter, tick, verifierBudgetIA, regler };
+  return { recevoir, traiter, tick, verifierBudgetIA, regler, paiementTermine };
 }
 
 export type BotClient = ReturnType<typeof creerBotClient>;
