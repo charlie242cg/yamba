@@ -163,30 +163,34 @@ describe("adaptateurs d'entrée", () => {
     expect(depuisTelegram("n'importe quoi")).toEqual([]);
   });
 
-  it("WhatsApp : texte, bouton, position, publicité, lot de plusieurs messages", () => {
-    const messages = depuisWhatsApp({
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                messages: [
-                  { id: "wamid.A", from: "242061234567", timestamp: "1765368000", type: "text", text: { body: "Bonjour" }, referral: { source_type: "ad" } },
-                  { id: "wamid.B", from: "242061234567", timestamp: "1765368010", type: "interactive", interactive: { button_reply: { id: "note_4", title: "4" } } },
-                  { id: "wamid.C", from: "242061234567", timestamp: "1765368020", type: "location", location: { latitude: -4.2, longitude: 15.2 } },
-                ],
-              },
-            },
-          ],
-        },
-      ],
+  it("WhatsApp (format Zernio) : texte, vocal, image, position ; le reste est ignoré", () => {
+    const base = (message: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+      event: "message.received",
+      accountId: "acc_demo_001",
+      message: { id: "msg_1", platform: "whatsapp", direction: "incoming", sender: { phoneNumber: "242061234567", name: "Client" }, ...message },
+      conversation: { id: "conv_1" },
+      ...extra,
     });
-    expect(messages).toHaveLength(3);
-    expect(messages[0]).toMatchObject({ canal: "whatsapp", telephone: "+242061234567", texte: "Bonjour", depuisPublicite: true, idExterne: "wamid.A" });
-    expect(messages[1]!.bouton).toBe("note_4");
-    expect(messages[2]!.position).toEqual({ lat: -4.2, lon: 15.2 });
+    const [texte] = depuisWhatsApp(base({ text: "Bonjour" }));
+    expect(texte).toMatchObject({ canal: "whatsapp", telephone: "+242061234567", texte: "Bonjour", idExterne: "msg_1" });
+    expect(texte!.bouton).toBeUndefined();
+    const [vocal] = depuisWhatsApp(base({ id: "msg_2", text: "", attachments: [{ type: "audio", url: "https://z.example/a" }] }));
+    expect(vocal!.media).toMatchObject({ type: "audio", url: "https://z.example/a" });
+    expect(vocal!.texte).toBeUndefined();
+    const [image] = depuisWhatsApp(base({ id: "msg_3", text: "celui-là", attachments: [{ type: "sticker", mediaUrl: "https://z.example/i" }] }));
+    expect(image!.media).toMatchObject({ type: "image", url: "https://z.example/i" });
+    const [lieu] = depuisWhatsApp(base({ id: "msg_4", location: { latitude: -4.2, longitude: 15.2 } }));
+    expect(lieu!.position).toEqual({ lat: -4.2, lon: 15.2 });
+    // Numéro de secours : sender.id quand phoneNumber est absent.
+    expect(depuisWhatsApp(base({ id: "msg_5", text: "a", sender: { id: "242061234567" } }))[0]!.telephone).toBe("+242061234567");
+    // Ignorés : autre événement, message sortant, autre plateforme, fil pris en charge par un autre système, numéro illisible.
+    expect(depuisWhatsApp({ ...base({ text: "x" }), event: "message.sent" })).toEqual([]);
+    expect(depuisWhatsApp(base({ direction: "outgoing", text: "x" }))).toEqual([]);
+    expect(depuisWhatsApp(base({ platform: "instagram", text: "x" }))).toEqual([]);
+    expect(depuisWhatsApp(base({ text: "x" }, { metadata: { standby: true } }))).toEqual([]);
+    expect(depuisWhatsApp(base({ text: "x", sender: { phoneNumber: "pas-un-numero" } }))).toEqual([]);
     expect(depuisWhatsApp({})).toEqual([]);
-    expect(depuisWhatsApp({ entry: [{ changes: [{ value: { statuses: [{ id: "x" }] } }] }] })).toEqual([]);
+    expect(depuisWhatsApp(null)).toEqual([]);
   });
 
   it("SMS : message reçu par la passerelle", () => {

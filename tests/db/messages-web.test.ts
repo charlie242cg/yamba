@@ -13,8 +13,12 @@ const faussesBots = () => {
   return { botClient, botLivreur };
 };
 
-const wa = (id: string, from: string, corps: Record<string, unknown>) => ({
-  entry: [{ changes: [{ value: { messages: [{ id, from, timestamp: String(Math.floor(Date.now() / 1000)), ...corps }] } }] }],
+/** Notification Zernio « message.received » (format de la fiche technique : voir adaptateurs/whatsapp.ts). */
+const wa = (id: string, from: string, corps: { text?: string; attachments?: unknown[]; location?: unknown }) => ({
+  event: "message.received",
+  accountId: "acc_demo_001",
+  message: { id, platform: "whatsapp", direction: "incoming", sender: { phoneNumber: from }, ...corps },
+  conversation: { id: "conv_1" },
 });
 
 describe("réception des messages WhatsApp et SMS", () => {
@@ -24,7 +28,7 @@ describe("réception des messages WhatsApp et SMS", () => {
       const r = await traiterWebhookMessages({
         secretAttendu: "s",
         secretRecu,
-        messages: depuisWhatsApp(wa("w1", "242066123456", { text: { body: "Bonjour" } })),
+        messages: depuisWhatsApp(wa("w1", "242066123456", { text: "Bonjour" })),
         botClient,
         botLivreur,
         estLivreur: async () => false,
@@ -40,7 +44,7 @@ describe("réception des messages WhatsApp et SMS", () => {
     const livreurs = new Set(["+242066000001"]);
     const estLivreur = async (t: string) => livreurs.has(t);
     const messages = [
-      ...depuisWhatsApp(wa("w1", "242066000001", { text: { body: "Bonjour" } })),
+      ...depuisWhatsApp(wa("w1", "242066000001", { text: "Bonjour" })),
       ...depuisPasserelleSms({ type: "message.phone.received", data: { message_id: "s1", contact: "+242066000001", content: "1", timestamp: new Date().toISOString() } }),
       ...depuisPasserelleSms({ type: "message.phone.received", data: { message_id: "s2", contact: "+242066000002", content: "Bonjour", timestamp: new Date().toISOString() } }),
     ];
@@ -55,8 +59,8 @@ describe("réception des messages WhatsApp et SMS", () => {
     botClient.recevoir.mockRejectedValueOnce(new Error("panne"));
     const journal = vi.fn();
     const messages = [
-      ...depuisWhatsApp(wa("w1", "242066123456", { text: { body: "a" } })),
-      ...depuisWhatsApp(wa("w2", "242066123456", { text: { body: "b" } })),
+      ...depuisWhatsApp(wa("w1", "242066123456", { text: "a" })),
+      ...depuisWhatsApp(wa("w2", "242066123456", { text: "b" })),
     ];
     const r = await traiterWebhookMessages({ secretAttendu: "s", secretRecu: "s", messages, botClient, botLivreur, estLivreur: async () => false, journaliser: journal });
     expect(r.status).toBe(200);
@@ -64,26 +68,31 @@ describe("réception des messages WhatsApp et SMS", () => {
     expect(botClient.recevoir).toHaveBeenCalledTimes(2); // le deuxième message est traité malgré l'échec du premier
   });
 
-  it("de bout en bout : une notification WhatsApp (bouton, position, vocal) arrive au parcours client", async () => {
+  it("authentifiée par signature : le secret partagé n'est plus exigé", async () => {
+    const { botClient, botLivreur } = faussesBots();
+    const r = await traiterWebhookMessages({ authentifie: true, messages: depuisWhatsApp(wa("w1", "242066123456", { text: "Bonjour" })), botClient, botLivreur, estLivreur: async () => false });
+    expect(r.status).toBe(200);
+    expect(botClient.recevoir).toHaveBeenCalledTimes(1);
+  });
+
+  it("de bout en bout : une notification WhatsApp (vocal, position) arrive au parcours client, sans doublon", async () => {
     await dansTransaction(async (c) => {
       const t = monterClient(c, { ia: { transcriptions: { audio1: "Bonjour" } } });
       const { botLivreur } = faussesBots();
       const tel = telClient();
       const from = tel.slice(1);
-      const envoyer = (corps: Record<string, unknown>, id: string) =>
-        traiterWebhookMessages({ secretAttendu: "s", secretRecu: "s", messages: depuisWhatsApp(wa(id, from, corps)), botClient: t.bot, botLivreur, estLivreur: async () => false });
+      const envoyer = (corps: Parameters<typeof wa>[2], id: string) =>
+        traiterWebhookMessages({ authentifie: true, messages: depuisWhatsApp(wa(id, from, corps)), botClient: t.bot, botLivreur, estLivreur: async () => false });
 
-      await envoyer({ audio: { id: "audio1" } }, "w1");
+      await envoyer({ attachments: [{ type: "audio", id: "audio1", url: "https://z.example/audio1" }] }, "w1");
       expect(t.boutons(t.whatsapp, tel)).toEqual(["envoyer", "suivre", "conseiller"]);
-      await envoyer({ interactive: { button_reply: { id: "envoyer" } } }, "w2");
-      expect(t.boutons(t.whatsapp, tel)).toEqual(["accepter_conditions", "refuser_conditions"]);
-      await envoyer({ interactive: { button_reply: { id: "accepter_conditions" } } }, "w3");
-      await envoyer({ location: { latitude: -4.2729, longitude: 15.2776 } }, "w4");
-      expect(t.dernier(t.whatsapp, tel).texte).toContain("destinataire");
       // La même notification reçue deux fois ne déclenche rien de plus.
       const avant = t.texte(t.whatsapp, tel).length;
-      await envoyer({ location: { latitude: -4.2729, longitude: 15.2776 } }, "w4");
+      await envoyer({ attachments: [{ type: "audio", id: "audio1", url: "https://z.example/audio1" }] }, "w1");
       expect(t.texte(t.whatsapp, tel)).toHaveLength(avant);
+      // Une position partagée est lue et ne fait pas échouer le traitement.
+      const r = await envoyer({ location: { latitude: -4.2729, longitude: 15.2776 } }, "w2");
+      expect(r.status).toBe(200);
     });
   });
 });
@@ -109,12 +118,34 @@ describe("fournisseur d'IA par API « chat completions »", () => {
 
   it("une erreur du fournisseur, une réponse vide ou du texte qui n'est pas du JSON : une erreur (le bot passe en mode dégradé)", async () => {
     const contexte = { etape: "accueil", canal: "whatsapp" as const };
-    const erreur = fournisseurIAHttp({ url: "https://ia.test", cle: "k", modele: "m", fetchImpl: (async () => reponse({}, 500)) as unknown as typeof fetch });
+    const erreur = fournisseurIAHttp({ url: "https://ia.test", cle: "k", modele: "m", attenteEssaiMs: 0, fetchImpl: (async () => reponse({}, 500)) as unknown as typeof fetch });
     await expect(erreur.comprendre({ texte: "x", contexte })).rejects.toThrow("réponse 500");
     const vide = fournisseurIAHttp({ url: "https://ia.test", cle: "k", modele: "m", fetchImpl: (async () => reponse({ choices: [] })) as unknown as typeof fetch });
     await expect(vide.repondre({ texte: "x", contexte, faits: {} })).rejects.toThrow("sans contenu");
     const pasJson = fournisseurIAHttp({ url: "https://ia.test", cle: "k", modele: "m", fetchImpl: (async () => reponse({ choices: [{ message: { content: "bonjour" } }] })) as unknown as typeof fetch });
     await expect(pasJson.comprendre({ texte: "x", contexte })).rejects.toThrow();
+  });
+
+  it("un incident passager (429, 5xx, coupure) est retenté UNE fois ; un refus (clé, crédit) ne l'est jamais", async () => {
+    const contexte = { etape: "accueil", canal: "whatsapp" as const };
+    const bonne = reponse({ choices: [{ message: { content: '{"intention":"salutation"}' } }] });
+    for (const incident of [reponse({}, 429), reponse({}, 503), "coupure"] as const) {
+      const f = vi.fn().mockImplementationOnce(async () => (incident === "coupure" ? Promise.reject(new TypeError("fetch failed")) : incident)).mockImplementationOnce(async () => bonne);
+      const ia = fournisseurIAHttp({ url: "https://ia.test", cle: "k", modele: "m", attenteEssaiMs: 0, fetchImpl: f as unknown as typeof fetch });
+      expect((await ia.comprendre({ texte: "x", contexte })).valeur).toEqual({ intention: "salutation" });
+      expect(f).toHaveBeenCalledTimes(2);
+    }
+    // Deux incidents de suite : on s'arrête là (le bot passe en mode dégradé).
+    const toujoursEnPanne = vi.fn(async () => reponse({}, 503));
+    const ia = fournisseurIAHttp({ url: "https://ia.test", cle: "k", modele: "m", attenteEssaiMs: 0, fetchImpl: toujoursEnPanne as unknown as typeof fetch });
+    await expect(ia.comprendre({ texte: "x", contexte })).rejects.toThrow("réponse 503");
+    expect(toujoursEnPanne).toHaveBeenCalledTimes(2);
+    // Un refus définitif n'est pas retenté.
+    for (const status of [400, 401, 402]) {
+      const refus = vi.fn(async () => reponse({}, status));
+      await expect(fournisseurIAHttp({ url: "https://ia.test", cle: "k", modele: "m", attenteEssaiMs: 0, fetchImpl: refus as unknown as typeof fetch }).comprendre({ texte: "x", contexte })).rejects.toThrow(`réponse ${status}`);
+      expect(refus).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("la transcription des vocaux n'est pas encore configurée : erreur claire", async () => {

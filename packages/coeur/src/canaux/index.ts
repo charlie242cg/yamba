@@ -10,5 +10,5 @@ export type { MessageRendu } from "./modeles";
 export { creerRouteur, mediaEntrant } from "./routeur";
 export type { AccesCanaux, IssueEnvoi, IssueReception, IssueSecours, MessageStocke, OptionsRouteur, Routeur } from "./routeur";
 export { depuisTelegram } from "./adaptateurs/telegram";
-export { depuisWhatsApp } from "./adaptateurs/whatsapp";
+export { depuisWhatsApp, ENTETE_SIGNATURE_WHATSAPP } from "./adaptateurs/whatsapp";
 export { depuisPasserelleSms } from "./adaptateurs/passerelle-sms";

@@ -332,3 +332,18 @@ script `scripts/sauvegarde.mjs`. Tests : `tests/db/administration.test.ts`.
 - Aucun chiffre du cahier des charges en dur dans le code : tout est dans la table `parametres`
   (une modification ajoute une version ; `parametres_actifs` donne les valeurs en vigueur).
 - Le navigateur n'a aucun droit sur le schéma `public` : tout passe par le serveur (clé de service).
+
+
+## WhatsApp (Zernio) et IA (DeepSeek) : ce qui est branché (étape de mise en service)
+
+- **Réception WhatsApp** : `POST /api/whatsapp`. Authentifiée par la signature `X-Zernio-Signature` (HMAC-SHA256 du corps
+  brut), secret = `WHATSAPP_WEBHOOK_SECRET` (celui que Zernio donne à l'enregistrement du webhook). Les événements qui ne
+  nous concernent pas (réponse d'un humain, appel, autre numéro) reçoivent 200 : une erreur renvoyée à Zernio peut
+  faire suspendre toutes ses livraisons. Format : `adaptateurs/whatsapp.ts` (enveloppe confirmée par la fiche d'un projet
+  qui l'utilise en production ; pièces jointes et position reconstruites, à confirmer sur une vraie notification).
+- **IA** : `IA_API_URL=https://api.deepseek.com/v1`, `IA_MODELE=deepseek-chat`, `IA_API_KEY`. Délai 24 s, un seul nouvel essai
+  (429, 5xx, coupure) après 2 s ; jamais pour un refus (clé, crédit).
+- **Pas encore fait** : l'ENVOI par WhatsApp (il faut retenir l'identifiant de conversation de chaque client, et remplacer
+  les boutons par une liste numérotée, car Zernio n'a pas d'exemple de boutons), les messages hors fenêtre de 24 h
+  (modèles à faire valider chez Meta), la mise en pause du bot quand un humain répond (`message.sent`), la transcription
+  des vocaux (Groq `whisper-large-v3` dans l'autre projet), le coût réel par appel (`usage` n'est lu que pour le coût total).

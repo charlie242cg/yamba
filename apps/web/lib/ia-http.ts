@@ -40,24 +40,45 @@ export interface OptionsIAHttp {
   /** Coût en FCFA d'un million de jetons (entrée + sortie), pour le journal des coûts. Facultatif. */
   fcfaParMillionJetons?: number;
   fetchImpl?: typeof fetch;
+  /** Délai d'attente d'un appel (24 s par défaut, d'après un projet qui utilise DeepSeek en production). */
+  delaiMs?: number;
+  /** Attente avant l'unique nouvel essai (2 s par défaut). */
+  attenteEssaiMs?: number;
 }
+
+/** Un nouvel essai a un sens pour une surcharge (429), une panne du fournisseur (5xx) ou une coupure ; jamais pour un refus (clé, crédit, requête). */
+const passager = (status: number) => status === 429 || status >= 500;
 
 export function fournisseurIAHttp(o: OptionsIAHttp): FournisseurIA {
   const appeler = async (systeme: string, utilisateur: unknown, json: boolean): Promise<{ contenu: string; cout?: number }> => {
     const f = o.fetchImpl ?? fetch;
-    const r = await f(`${o.url.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${o.cle}` },
-      body: JSON.stringify({
-        model: o.modele,
-        temperature: 0,
-        ...(json ? { response_format: { type: "json_object" } } : {}),
-        messages: [
-          { role: "system", content: systeme },
-          { role: "user", content: JSON.stringify(utilisateur) },
-        ],
-      }),
+    const corpsRequete = JSON.stringify({
+      model: o.modele,
+      temperature: 0,
+      ...(json ? { response_format: { type: "json_object" } } : {}),
+      messages: [
+        { role: "system", content: systeme },
+        { role: "user", content: JSON.stringify(utilisateur) },
+      ],
     });
+    const essayer = () =>
+      f(`${o.url.replace(/\/$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${o.cle}` },
+        body: corpsRequete,
+        signal: AbortSignal.timeout(o.delaiMs ?? 24_000),
+      });
+    // Une seule nouvelle tentative, et seulement pour un incident passager (coupure, délai dépassé, 429, 5xx).
+    let r: Response | null = null;
+    try {
+      r = await essayer();
+    } catch {
+      /* coupure ou délai dépassé : on retente */
+    }
+    if (!r || (!r.ok && passager(r.status))) {
+      await new Promise((ok) => setTimeout(ok, o.attenteEssaiMs ?? 2000));
+      r = await essayer();
+    }
     if (!r.ok) throw new Error(`IA : réponse ${r.status}`);
     const corps = (await r.json()) as { choices?: Array<{ message?: { content?: unknown } }>; usage?: { total_tokens?: number } };
     const contenu = corps.choices?.[0]?.message?.content;

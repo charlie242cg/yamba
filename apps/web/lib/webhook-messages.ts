@@ -17,15 +17,18 @@ export interface ReponseWebhook {
  * au bot livreur (SMS de secours) ; tout autre SMS va au bot client.
  */
 export async function traiterWebhookMessages(opts: {
-  secretAttendu: string;
-  secretRecu: string | null;
+  /** Secret partagé (SMS). Inutile quand la notification a déjà été authentifiée par une signature. */
+  secretAttendu?: string;
+  secretRecu?: string | null;
+  /** La route a déjà vérifié la signature du fournisseur (WhatsApp) : plus de secret à comparer. */
+  authentifie?: boolean;
   messages: MessageUnifie[];
   botClient: BotClient;
   botLivreur: BotLivreur;
   estLivreur: (telephone: string) => Promise<boolean>;
   journaliser?: (message: string) => void;
 }): Promise<ReponseWebhook> {
-  if (!memeSecret(opts.secretRecu, opts.secretAttendu)) return { status: 401, corps: "interdit" };
+  if (!opts.authentifie && !memeSecret(opts.secretRecu, opts.secretAttendu ?? "")) return { status: 401, corps: "interdit" };
   const journal = opts.journaliser ?? ((m: string) => console.error(m));
   for (const m of opts.messages) {
     try {
