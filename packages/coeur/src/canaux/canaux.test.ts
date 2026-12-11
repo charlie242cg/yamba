@@ -1,7 +1,7 @@
 ﻿import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parametresCanauxDefaut } from "../fixtures";
 import {
   ErreurModele,
@@ -15,6 +15,8 @@ import {
   interpreterReponseNumerique,
   normaliserTelephone,
   rendreModele,
+  fournisseurWhatsApp,
+  versTexteListe,
   versTexteSms,
   type PersonneRoutage,
 } from ".";
@@ -254,4 +256,117 @@ contratRouteur("mémoire", async (corps) => {
     personne: async (id) => (await acces.personne(id))!,
   };
   await corps(ctx);
+});
+
+describe("WhatsApp sans boutons : liste numérotée", () => {
+  const boutons = [
+    { id: "accepter", libelle: "Accepter" },
+    { id: "refuser", libelle: "Refuser" },
+    { id: "suivre", libelle: "Suivre", url: "https://yamba.example/suivi/abc" },
+  ];
+
+  it("les boutons deviennent une liste, les liens des lignes « libellé : adresse »", () => {
+    expect(versTexteListe("Course ?", boutons, true)).toBe("Course ?\nSuivre : https://yamba.example/suivi/abc\n1. Accepter\n2. Refuser\nRépondez 1 ou 2");
+    expect(versTexteListe("Course ?", boutons, false)).toBe("Course ?\n1. Accepter\n2. Refuser\nRépondez 1 ou 2");
+    expect(versTexteListe("Salut", undefined, true)).toBe("Salut");
+    expect(versTexteListe("Voir", [boutons[2]!], true)).toBe("Voir\nSuivre : https://yamba.example/suivi/abc");
+  });
+
+  const monter = (whatsappEnListe: boolean) => {
+    const acces = new AccesCanauxMemoire();
+    const wa = new FauxFournisseur("wa");
+    const routeur = creerRouteur({
+      acces,
+      fournisseurs: { whatsapp: wa, telegram: new FauxFournisseur("t"), sms: new FauxFournisseur("s") },
+      parametres: p,
+      maintenant: () => MAINTENANT,
+      whatsappEnListe,
+    });
+    const client = acces.ajouterPersonne({ telephone: "+242061234567", waDerniereEntreeLe: new Date(MAINTENANT.getTime() - H) });
+    return { acces, wa, routeur, client };
+  };
+
+  it("en mode liste : le texte porte les numéros, aucun bouton n'est envoyé, la clé du message est transmise", async () => {
+    const { wa, routeur, client } = monter(true);
+    const e = await routeur.envoyer({ personneId: client.id, modele: "code_remise", variables: { code: "1234" }, boutons });
+    expect(e.statut).toBe("envoye");
+    const envoi = wa.envoyes[0]!;
+    expect(envoi.texte).toContain("1. Accepter");
+    expect(envoi.texte).toContain("Suivre : https://yamba.example/suivi/abc");
+    expect(envoi.boutons).toBeUndefined();
+    expect(envoi.cle).toBe(e.statut === "envoye" ? e.messageId : "");
+  });
+
+  it("sans ce mode (comportement d'avant) : les boutons partent tels quels", async () => {
+    const { wa, routeur, client } = monter(false);
+    await routeur.envoyer({ personneId: client.id, modele: "code_remise", variables: { code: "1234" }, boutons });
+    expect(wa.envoyes[0]!.boutons).toHaveLength(3);
+    expect(wa.envoyes[0]!.texte).not.toContain("Répondez");
+  });
+
+  it("une réponse « 2 » reçue par WhatsApp est rattachée à la dernière question ; « 2 merci » n'est pas deviné", async () => {
+    const { routeur, client } = monter(true);
+    await routeur.envoyer({ personneId: client.id, modele: "code_remise", variables: { code: "1234" }, boutons });
+    const devine = await routeur.recevoir({ telephone: "+242061234567", canal: "whatsapp", texte: "2 merci", idExterne: "r1", recuLe: MAINTENANT });
+    expect(devine.statut === "recu" && devine.message.bouton).toBeUndefined();
+    const r = await routeur.recevoir({ telephone: "+242061234567", canal: "whatsapp", texte: "2", idExterne: "r2", recuLe: MAINTENANT });
+    expect(r.statut === "recu" && r.message.bouton).toBe("refuser");
+  });
+
+  it("sans le mode liste, un « 2 » par WhatsApp n'est pas interprété", async () => {
+    const { routeur, client } = monter(false);
+    await routeur.envoyer({ personneId: client.id, modele: "code_remise", variables: { code: "1234" }, boutons });
+    const r = await routeur.recevoir({ telephone: "+242061234567", canal: "whatsapp", texte: "2", idExterne: "r3", recuLe: MAINTENANT });
+    expect(r.statut === "recu" && r.message.bouton).toBeUndefined();
+  });
+});
+
+describe("envoi WhatsApp (fournisseur)", () => {
+  const reponse = (corps: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => corps }) as unknown as Response;
+  const monter = (f: ReturnType<typeof vi.fn>, conversation: string | null = "conv_1") =>
+    fournisseurWhatsApp({ cle: "sk_demo", compteId: "acc_demo", lireConversation: async () => conversation, fetchImpl: f as unknown as typeof fetch, attentesMs: [0, 0] });
+
+  it("poste le texte dans la conversation du client, avec la clé API et la clé d'idempotence", async () => {
+    const f = vi.fn(async () => reponse({ data: { messageId: "msg_9", conversationId: "conv_1" } }));
+    const r = await monter(f).envoyer({ telephone: "+242061234567", telegramId: null, texte: "Bonjour", cle: "m-42" });
+    expect(r).toEqual({ ok: true, idExterne: "msg_9" });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://zernio.com/api/v1/inbox/conversations/conv_1/messages");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer sk_demo");
+    expect((init.headers as Record<string, string>)["idempotency-key"]).toBe("yamba-m-42");
+    expect(JSON.parse(String(init.body))).toEqual({ accountId: "acc_demo", message: "Bonjour", linkPreview: false });
+  });
+
+  it("aucune conversation connue : échec propre, aucun appel réseau (le SMS prend le relais)", async () => {
+    const f = vi.fn();
+    const r = await monter(f, null).envoyer({ telephone: "+242061234567", telegramId: null, texte: "x", cle: "m" });
+    expect(r.ok).toBe(false);
+    expect(f).not.toHaveBeenCalled();
+    expect((await monter(f).envoyer({ telephone: null, telegramId: null, texte: "x", cle: "m" })).ok).toBe(false);
+  });
+
+  it("429, 5xx et coupure : jusqu'à 3 essais, avec la même clé ; réussite au deuxième", async () => {
+    for (const incident of [reponse({}, 429), reponse({ error: { message: "boom" } }, 502), "coupure"] as const) {
+      const f = vi
+        .fn()
+        .mockImplementationOnce(async () => (incident === "coupure" ? Promise.reject(new TypeError("fetch failed")) : incident))
+        .mockImplementationOnce(async () => reponse({ data: { messageId: "msg_ok" } }));
+      expect((await monter(f).envoyer({ telephone: "+242061234567", telegramId: null, texte: "x", cle: "m" })).ok).toBe(true);
+      expect(f).toHaveBeenCalledTimes(2);
+    }
+    const toujours = vi.fn(async () => reponse({ error: { message: "indisponible" } }, 503));
+    const r = await monter(toujours).envoyer({ telephone: "+242061234567", telegramId: null, texte: "x", cle: "m" });
+    expect(r).toMatchObject({ ok: false, erreur: "WhatsApp : indisponible" });
+    expect(toujours).toHaveBeenCalledTimes(3);
+  });
+
+  it("un refus (clé invalide, fenêtre fermée) n'est jamais retenté ; sans clé de message, pas de nouvel essai du tout", async () => {
+    const refus = vi.fn(async () => reponse({ error: { message: "Outside 24h window" } }, 400));
+    expect(await monter(refus).envoyer({ telephone: "+242061234567", telegramId: null, texte: "x", cle: "m" })).toEqual({ ok: false, erreur: "WhatsApp : Outside 24h window" });
+    expect(refus).toHaveBeenCalledTimes(1);
+    const panne = vi.fn(async () => reponse({}, 500));
+    const r = await monter(panne).envoyer({ telephone: "+242061234567", telegramId: null, texte: "x" });
+    expect(r).toMatchObject({ ok: false, erreur: "WhatsApp : HTTP 500" });
+    expect(panne).toHaveBeenCalledTimes(1);
+  });
 });

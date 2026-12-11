@@ -34,7 +34,7 @@ export async function POST(requete: Request): Promise<Response> {
   // Journal minimal pour apprendre les formes réelles (jamais le texte du client) : type d'événement et nombre de messages lus.
   const evenement = (corps as { event?: unknown } | null)?.event;
   if (messages.length === 0) console.warn(`WhatsApp : notification sans message à traiter (event=${typeof evenement === "string" ? evenement : "?"})`);
-  const { botClient, botLivreur, estLivreur } = await assembler();
-  const r = await traiterWebhookMessages({ authentifie: true, messages, botClient, botLivreur, estLivreur });
+  const { botClient, botLivreur, estLivreur, memoriserConversation } = await assembler();
+  const r = await traiterWebhookMessages({ authentifie: true, messages, botClient, botLivreur, estLivreur, memoriserConversation });
   return new Response(r.corps, { status: r.status });
 }

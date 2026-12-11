@@ -343,7 +343,11 @@ script `scripts/sauvegarde.mjs`. Tests : `tests/db/administration.test.ts`.
   qui l'utilise en production ; pièces jointes et position reconstruites, à confirmer sur une vraie notification).
 - **IA** : `IA_API_URL=https://api.deepseek.com/v1`, `IA_MODELE=deepseek-chat`, `IA_API_KEY`. Délai 24 s, un seul nouvel essai
   (429, 5xx, coupure) après 2 s ; jamais pour un refus (clé, crédit).
-- **Pas encore fait** : l'ENVOI par WhatsApp (il faut retenir l'identifiant de conversation de chaque client, et remplacer
-  les boutons par une liste numérotée, car Zernio n'a pas d'exemple de boutons), les messages hors fenêtre de 24 h
-  (modèles à faire valider chez Meta), la mise en pause du bot quand un humain répond (`message.sent`), la transcription
-  des vocaux (Groq `whisper-large-v3` dans l'autre projet), le coût réel par appel (`usage` n'est lu que pour le coût total).
+- **Envoi WhatsApp** (`WHATSAPP_API_KEY`, `WHATSAPP_COMPTE_ID`) : un texte dans la conversation que le client a ouverte (fenêtre
+  de 24 h). Pas de boutons : un message à boutons part en liste numérotée (« Répondez 1, 2 ou 3 », les liens en lignes
+  « libellé : adresse »), et un « 2 » reçu est rattaché à la dernière question (jamais « 2 merci »). La conversation de
+  chaque client est retenue à chaque message reçu (`personnes.wa_conversation_id`). Trois essais au plus, avec clé d'idempotence,
+  uniquement sur 429, 5xx ou coupure. Sans conversation connue ou hors fenêtre, l'envoi échoue proprement : SMS ou page de suivi.
+- **Pas encore fait** : les messages à l'initiative de Yamba hors fenêtre de 24 h (modèles à faire valider chez Meta),
+  la mise en pause du bot quand un humain répond (`message.sent`), la transcription des vocaux (Groq `whisper-large-v3`
+  dans l'autre projet), le coût réel par appel (`usage` n'est lu que pour le coût total), l'envoi par la passerelle SMS.

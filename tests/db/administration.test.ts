@@ -99,7 +99,9 @@ const admin = async (c: pg.Client) => creerPersonne(c, ["admin"]).then(async (id
   await c.query("update public.personnes set telegram_id = $2 where id = $1", [id, 900_000 + Math.floor(Math.random() * 90_000)]);
   return id;
 });
-const jourSoir = "2026-12-10";
+// Le jour du règlement est AUJOURD'HUI à Brazzaville : un déclencheur de la base remet `modifie_le` à l'heure réelle à chaque mise à jour,
+// donc une date fixe ne marche que le jour où le test a été écrit.
+const jourSoir = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Brazzaville" }).format(new Date());
 
 describe("comptabilisation d'une course livrée (étape 10)", () => {
   it("course payée en ligne : gain, commission et réserve tombent juste au franc près", async () => {
@@ -270,7 +272,7 @@ describe("règlement du soir", () => {
       const r2 = await service.soir(jourSoir);
       expect(r2.reglement.versementsCrees).toEqual([]);
       expect(Number((await c.query("select count(*) from public.versements where beneficiaire_id = $1", [livreur])).rows[0].count)).toBe(1);
-      expect(messages.join("\n")).toContain("Rapport du 2026-12-10");
+      expect(messages.join("\n")).toContain(`Rapport du ${jourSoir}`);
       void base;
     });
   });

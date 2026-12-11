@@ -4,9 +4,19 @@ import type { Bouton } from "./types";
  * Un message à boutons devient, par SMS, une liste numérotée : « Répondez 1, 2 ou 3 » (section 3).
  */
 export function versTexteSms(texte: string, tousLesBoutons: readonly Bouton[] | undefined): string {
-  // Un bouton « lien » n'a pas de sens dans un SMS.
+  return versTexteListe(texte, tousLesBoutons, false);
+}
+
+/**
+ * Même liste numérotée, pour un canal sans boutons. `avecLiens` : un bouton « lien » devient une ligne « libellé : adresse »
+ * (utile dans un message WhatsApp, sans sens dans un SMS).
+ */
+export function versTexteListe(texte: string, tousLesBoutons: readonly Bouton[] | undefined, avecLiens: boolean): string {
+  const liens = avecLiens ? (tousLesBoutons ?? []).filter((b) => b.url).map((b) => `${b.libelle} : ${b.url}`) : [];
+  const avecLiensTexte = liens.length > 0 ? `${texte}\n${liens.join("\n")}` : texte;
   const boutons = tousLesBoutons?.filter((b) => !b.url);
-  if (!boutons || boutons.length === 0) return texte;
+  if (!boutons || boutons.length === 0) return avecLiensTexte;
+  texte = avecLiensTexte;
   const lignes = boutons.map((b, i) => `${i + 1}. ${b.libelle}`);
   const numeros = boutons.map((_, i) => String(i + 1));
   const invite =

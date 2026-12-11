@@ -23,6 +23,8 @@ export interface MessageUnifie {
   recuLe: Date;
   /** La conversation WhatsApp vient d'une publicité avec bouton : la fenêtre dure 7 jours. */
   depuisPublicite?: boolean;
+  /** Identifiant de la conversation chez le fournisseur WhatsApp : il faut le retenir pour pouvoir répondre. */
+  conversationExterne?: string;
 }
 
 export interface Bouton {
@@ -73,6 +75,8 @@ export interface EnvoiFournisseur {
   texte: string;
   boutons?: Bouton[];
   clavier?: ClavierTelegram;
+  /** Clé stable de ce message (son identifiant chez nous) : permet au fournisseur d'éviter un doublon en cas de nouvel essai. */
+  cle?: string;
 }
 
 export interface ResultatFournisseur {

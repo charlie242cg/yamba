@@ -14,6 +14,7 @@ import {
   creerServiceIA,
   creerServicePaiement,
   creerYabetoo,
+  fournisseurWhatsApp,
   type BotClient,
   type PasserellePaiement,
   type ServicePaiement,
@@ -42,6 +43,17 @@ import { fournisseurTelegram } from "./telegram";
 const nonConfigure = (nom: string): Fournisseur => ({
   envoyer: async () => ({ ok: false, erreur: `${nom} n'est pas encore configuré` }),
 });
+
+/**
+ * WhatsApp n'est ouvert que si la clé API ET l'identifiant du compte sont configurés (variables du serveur en ligne).
+ * Sinon l'envoi échoue proprement et le routeur bascule sur le SMS ou la page de suivi.
+ */
+function fournisseurWhatsAppConfigure(lireConversation: (telephone: string) => Promise<string | null>): Fournisseur {
+  const cle = process.env.WHATSAPP_API_KEY;
+  const compteId = process.env.WHATSAPP_COMPTE_ID;
+  if (!cle || !compteId) return nonConfigure("WhatsApp");
+  return fournisseurWhatsApp({ cle, compteId, lireConversation });
+}
 
 /** IA non configurée : chaque appel échoue, et le bot passe en mode dégradé (mots-clés et boutons, section 8.6). */
 const iaNonConfiguree: FournisseurIA = {
@@ -88,8 +100,14 @@ export async function assembler() {
   const rpc = rpcSupabase();
   const routeur = creerRouteur({
     acces: accesCanauxSupabase(),
-    fournisseurs: { telegram, whatsapp: nonConfigure("WhatsApp"), sms: nonConfigure("Le SMS") },
+    fournisseurs: {
+      telegram,
+      whatsapp: fournisseurWhatsAppConfigure(async (tel) => ((await rpc("wa_conversation_lire", { p_telephone: tel })) as string | null) ?? null),
+      sms: nonConfigure("Le SMS"),
+    },
     parametres: lireParametresCanaux(valeurs),
+    // WhatsApp sans boutons : « Répondez 1, 2 ou 3 », et un « 1 » reçu est rattaché à la dernière question.
+    whatsappEnListe: true,
   });
 
   // Le bot et l'attribution se servent l'un l'autre : le bot demande l'heure estimée et le recalcul du score,
@@ -191,5 +209,9 @@ export async function assembler() {
   const baseBot = baseBotDepuisRpc(rpc);
   const estLivreur = async (telephone: string) => (await baseBot.trouverPersonne(telephone))?.livreur_statut != null;
 
-  return { telegram, bot, botLivreur: bot, botClient, paiements, attribution, administration, routeur, estLivreur };
+  const memoriserConversation = async (telephone: string, conversation: string) => {
+    await rpc("wa_conversation_memoriser", { p_telephone: telephone, p_conversation: conversation });
+  };
+
+  return { telegram, bot, botLivreur: bot, botClient, paiements, attribution, administration, routeur, estLivreur, memoriserConversation };
 }

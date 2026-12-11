@@ -26,12 +26,23 @@ export async function traiterWebhookMessages(opts: {
   botClient: BotClient;
   botLivreur: BotLivreur;
   estLivreur: (telephone: string) => Promise<boolean>;
+  /** Retient la conversation WhatsApp de ce numéro AVANT de traiter son message : la réponse du bot en a besoin. */
+  memoriserConversation?: (telephone: string, conversation: string) => Promise<void>;
   journaliser?: (message: string) => void;
 }): Promise<ReponseWebhook> {
   if (!opts.authentifie && !memeSecret(opts.secretRecu, opts.secretAttendu ?? "")) return { status: 401, corps: "interdit" };
   const journal = opts.journaliser ?? ((m: string) => console.error(m));
   for (const m of opts.messages) {
     try {
+      if (m.canal === "whatsapp" && m.telephone && m.conversationExterne && opts.memoriserConversation) {
+        // Sans la conversation, la réponse WhatsApp échouera et le routeur basculera sur un autre canal : le message
+        // du client doit être traité quand même.
+        try {
+          await opts.memoriserConversation(m.telephone, m.conversationExterne);
+        } catch (e) {
+          journal(`Webhook whatsapp : conversation non retenue (${m.idExterne}) : ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
       const livreur = m.canal === "sms" && m.telephone ? await opts.estLivreur(m.telephone) : false;
       if (livreur) await opts.botLivreur.recevoir(m);
       else await opts.botClient.recevoir(m);

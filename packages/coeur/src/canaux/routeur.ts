@@ -1,7 +1,7 @@
 import { canalUtilisable, choisirCanal } from "./choix";
 import { rendreModele } from "./modeles";
 import type { ParametresCanaux } from "./parametres";
-import { interpreterReponseNumerique, versTexteSms } from "./sms";
+import { interpreterReponseNumerique, versTexteListe } from "./sms";
 import type {
   Bouton,
   CanalMessage,
@@ -68,11 +68,17 @@ export interface OptionsRouteur {
   parametres: ParametresCanaux;
   /** Injectée pour les tests. */
   maintenant?: () => Date;
+  /**
+   * Le fournisseur WhatsApp ne sait pas envoyer de boutons : un message à boutons part comme une liste numérotée
+   * (« Répondez 1, 2 ou 3 »), et un « 1 » reçu est rattaché à la dernière question, comme pour un SMS.
+   */
+  whatsappEnListe?: boolean;
 }
 
 export function creerRouteur(o: OptionsRouteur) {
   const { acces, fournisseurs, parametres } = o;
   const maintenant = o.maintenant ?? (() => new Date());
+  const enListe = (canal: CanalMessage) => canal === "sms" || (canal === "whatsapp" && o.whatsappEnListe === true);
 
   async function tenter(
     canal: CanalMessage,
@@ -80,12 +86,14 @@ export function creerRouteur(o: OptionsRouteur) {
     texte: string,
     boutons: Bouton[] | undefined,
     clavier?: ClavierTelegram,
+    cle?: string,
   ): Promise<ResultatFournisseur> {
     const envoi = {
       telephone: p.telephone,
       telegramId: p.telegramId,
-      texte: canal === "sms" ? versTexteSms(texte, boutons) : texte,
-      ...(canal !== "sms" && boutons ? { boutons } : {}),
+      texte: enListe(canal) ? versTexteListe(texte, boutons, canal !== "sms") : texte,
+      ...(!enListe(canal) && boutons ? { boutons } : {}),
+      ...(cle ? { cle } : {}),
       ...(canal === "telegram" && clavier ? { clavier } : {}),
     };
     try {
@@ -101,7 +109,7 @@ export function creerRouteur(o: OptionsRouteur) {
       const r = await acces.enregistrerEntrant(m);
       if (r.doublon) return { statut: "doublon" };
       let message = m;
-      if (m.canal === "sms" && !m.bouton && r.personneId && r.messageId) {
+      if (enListe(m.canal) && !m.bouton && r.personneId && r.messageId) {
         const question = await acces.derniereQuestionOuverte(r.personneId);
         const choix = question ? interpreterReponseNumerique(m.texte, question.boutons) : null;
         if (question && choix) {
@@ -137,7 +145,7 @@ export function creerRouteur(o: OptionsRouteur) {
         const secours = canal === choix.canal && choix.secoursSms;
         if (secours) media.secours_sms = "prevu";
         const messageId = await acces.enregistrerSortant({ personneId: p.id, canal, contenu: texte, media });
-        const r = await tenter(canal, p, texte, boutons, d.clavier);
+        const r = await tenter(canal, p, texte, boutons, d.clavier, messageId);
         await acces.marquerEnvoi(messageId, {
           statut: r.ok ? "envoye" : "echec",
           ...(r.idExterne ? { idExterne: r.idExterne } : {}),
@@ -176,7 +184,7 @@ export function creerRouteur(o: OptionsRouteur) {
         contenu: m.contenu ?? "",
         media: { ...(m.media?.modele ? { modele: m.media.modele } : {}), ...(boutons ? { boutons } : {}), secours_de: messageId },
       });
-      const r = await tenter("sms", p, m.contenu ?? "", boutons);
+      const r = await tenter("sms", p, m.contenu ?? "", boutons, undefined, sortant);
       await acces.marquerEnvoi(sortant, {
         statut: r.ok ? "envoye" : "echec",
         ...(r.idExterne ? { idExterne: r.idExterne } : {}),

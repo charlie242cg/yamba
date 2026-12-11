@@ -4,7 +4,7 @@ import { fournisseurIAHttp } from "../../apps/web/lib/ia-http";
 import { lireSuivi } from "../../apps/web/lib/suivi";
 import { executerTick } from "../../apps/web/lib/tick-attribution";
 import { traiterWebhookMessages } from "../../apps/web/lib/webhook-messages";
-import { dansTransaction } from "./aide";
+import { commeRole, commeRoleEnErreur, dansTransaction } from "./aide";
 import { monterClient, telClient } from "./harnais-client";
 
 const faussesBots = () => {
@@ -94,6 +94,77 @@ describe("réception des messages WhatsApp et SMS", () => {
       const r = await envoyer({ location: { latitude: -4.2729, longitude: 15.2776 } }, "w2");
       expect(r.status).toBe(200);
     });
+  });
+});
+
+describe("conversation WhatsApp du client (pour pouvoir lui répondre)", () => {
+  const tel = () => `+24206${String(2_000_000 + Math.floor(Math.random() * 7_000_000))}`;
+  const memoriser = (c: import("pg").Client, t: string, conv: string) => c.query("select public.wa_conversation_memoriser($1, $2)", [t, conv]);
+  const lire = async (c: import("pg").Client, t: string) => (await c.query("select public.wa_conversation_lire($1) as v", [t])).rows[0].v as string | null;
+
+  it("crée la fiche si elle n'existe pas, puis met la conversation à jour ; une valeur vide n'efface rien", async () => {
+    await dansTransaction(async (c) => {
+      const t = tel();
+      expect(await lire(c, t)).toBeNull();
+      await memoriser(c, t, "conv_1");
+      expect(await lire(c, t)).toBe("conv_1");
+      await memoriser(c, t, "conv_2");
+      expect(await lire(c, t)).toBe("conv_2");
+      await memoriser(c, t, "  ");
+      expect(await lire(c, t)).toBe("conv_2");
+      expect((await c.query("select count(*)::int as n from public.personnes where telephone = $1", [t])).rows[0].n).toBe(1);
+    });
+  });
+
+  it("seul le serveur peut les utiliser", async () => {
+    await dansTransaction(async (c) => {
+      const t = tel();
+      for (const role of ["anon", "authenticated"]) {
+        await commeRoleEnErreur(c, role, "select public.wa_conversation_memoriser($1, 'x')", [t]);
+        await commeRoleEnErreur(c, role, "select public.wa_conversation_lire($1)", [t]);
+      }
+      await commeRole(c, "service_role", "select public.wa_conversation_memoriser($1, 'x')", [t]);
+    });
+  });
+
+  it("la conversation est retenue AVANT que le bot traite le message (sa réponse en a besoin) ; seulement pour WhatsApp", async () => {
+    const ordre: string[] = [];
+    const botClient = { recevoir: vi.fn(async () => void ordre.push("bot")) } as unknown as BotClient;
+    const botLivreur = { recevoir: vi.fn(async () => undefined) } as unknown as BotLivreur;
+    const memoriserConversation = vi.fn(async () => void ordre.push("memoire"));
+    await traiterWebhookMessages({
+      authentifie: true,
+      messages: depuisWhatsApp(wa("w1", "242066123456", { text: "Bonjour" })),
+      botClient,
+      botLivreur,
+      estLivreur: async () => false,
+      memoriserConversation,
+    });
+    expect(ordre).toEqual(["memoire", "bot"]);
+    expect(memoriserConversation).toHaveBeenCalledWith("+242066123456", "conv_1");
+    // Un SMS n'a pas de conversation WhatsApp.
+    await traiterWebhookMessages({
+      authentifie: true,
+      messages: depuisPasserelleSms({ type: "message.phone.received", data: { message_id: "s1", contact: "06 612 3456", content: "1" } }),
+      botClient,
+      botLivreur,
+      estLivreur: async () => false,
+      memoriserConversation,
+    });
+    expect(memoriserConversation).toHaveBeenCalledTimes(1);
+    // Si la mémorisation échoue, le message est traité quand même : l'erreur est journalisée.
+    const journal = vi.fn();
+    await traiterWebhookMessages({
+      authentifie: true,
+      messages: depuisWhatsApp(wa("w2", "242066123456", { text: "Bonjour" })),
+      botClient,
+      botLivreur,
+      estLivreur: async () => false,
+      memoriserConversation: async () => Promise.reject(new Error("base indisponible")),
+      journaliser: journal,
+    });
+    expect(journal).toHaveBeenCalled();
+    expect(botClient.recevoir).toHaveBeenCalledTimes(3); // les trois messages ont été traités
   });
 });
 
