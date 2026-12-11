@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Acteurs : personnes, fiche de confiance, livreurs, documents, positions, commerçants, zones.
 -- Toutes les tables portent cree_le et modifie_le (le déclencheur de modifie_le est posé dans 0800).
 

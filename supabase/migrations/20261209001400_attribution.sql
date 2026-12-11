@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Étape 7 : attribution des courses (section 7). La base fournit les données et verrouille ; le choix du livreur
 -- (filtres, rayons, rang) est fait par le cœur TypeScript, testé contre la formule du cahier des charges.
 

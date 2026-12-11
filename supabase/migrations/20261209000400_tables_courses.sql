@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Courses : devis, courses, incidents, journal des événements, propositions, arrêts.
 
 create table public.devis (

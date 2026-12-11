@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Généré par scripts/zones/generer-migration.mjs à partir de donnees/zones/zones.geojson. Ne pas modifier à la main.
 -- Contours des arrondissements : © contributeurs OpenStreetMap, licence ODbL.
 -- eloignee = false partout : les zones « éloignées » (supplément de 300 FCFA) restent à choisir

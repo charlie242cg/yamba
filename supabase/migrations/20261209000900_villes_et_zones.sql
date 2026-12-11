@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Étape 2 : deux villes (Brazzaville, Pointe-Noire), recherche de zone, relecture des paramètres d'un devis.
 -- Décision : les deux villes restent séparées, une course a son départ et son arrivée dans la même ville.
 

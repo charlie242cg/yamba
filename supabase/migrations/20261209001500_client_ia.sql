@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Étape 8 : parcours client (WhatsApp, SMS), tickets et escalade, notes, choix quand aucun livreur n'accepte,
 -- page de suivi. Comme pour le bot livreur, toute action passe par une fonction qui vérifie qui agit et verrouille la
 -- course. Les fonctions renvoient du jsonb : { "ok": true|false, "code": "...", ... }.

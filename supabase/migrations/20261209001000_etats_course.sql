@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Étape 3 : états d'une course, transitions contrôlées, journal automatique.
 -- Règle : l'état d'une course ne change que par un passage autorisé, et chaque passage laisse une trace
 -- dans evenements_course (en ajout seul). Le contrôle est un déclencheur sur la table courses : il

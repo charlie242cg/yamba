@@ -1,3 +1,5 @@
+set search_path = public, extensions;
+
 -- Étape 6 : bot livreur. Toute action d'un livreur passe par une fonction qui vérifie qui agit et verrouille la course.
 -- Les fonctions renvoient du jsonb : { "ok": true|false, "code": "...", ... }, pour que le bot n'ait qu'à répondre.
 
