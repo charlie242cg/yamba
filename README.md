@@ -165,8 +165,8 @@ Les clés locales s'affichent avec `supabase status`. Copier `.env.example` en `
   l'administrateur est alerté. Un livreur que personne ne peut joindre (ni Telegram ni SMS) est fermé aussitôt et
   ne compte pas dans les 3.
 - **Planificateur** : `POST /api/attribution` avec l'en-tête `x-cron-secret` (variable `CRON_SECRET`), à appeler toutes
-  les ~5 secondes. Sans le bon secret : 401. **Pas encore branché** : il faudra programmer cet appel sur le serveur
-  en ligne (pg_cron avec pg_net, ou un service qui sait faire un appel HTTP). Le temps est compté par la base de
+  les ~5 secondes. Sans le bon secret : 401. **Branché sur la base en ligne** par `supabase/planificateur.sql` (pg_cron + pg_net, secret et
+  adresse dans le Vault de Supabase). Le temps est compté par la base de
   données, pas par l'horloge du serveur web.
 - **Score** (7.2) : `40 × note/5 + 25 × ponctualité + 20 × acceptation + 15 × (1 − annulation)` sur les 50 dernières
   courses ; 70 fixe pendant les 20 premières ; un incident grave retire 30 points. **Niveaux** (7.3) : nouveau, confirmé,
@@ -312,7 +312,7 @@ script `scripts/sauvegarde.mjs`. Tests : `tests/db/administration.test.ts`.
 
 - **Aucune semaine de courses réelles** n'a eu lieu : c'est le critère d'acceptation de l'étape. Tout est testé sur des
   courses de test.
-- **Planificateur non branché** : les quatre appels `/api/planifie` doivent être programmés sur le serveur en ligne.
+- **Planificateur** : branché sur la base en ligne par `supabase/planificateur.sql` (à rejouer si l'adresse du site ou `CRON_SECRET` change).
 - **Suppléments d'attente et de retour** : aucun état de course ne les enregistre encore, ils ne sont donc pas inscrits
   dans le grand livre. Une **annulation avec frais** (livreur en route) et un **colis retourné** non plus : à traiter
   à la main tant que ce n'est pas branché.
