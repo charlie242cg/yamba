@@ -18,3 +18,4 @@ next-env.d.ts
 
 # Sauvegardes de la base : elles contiennent des donnees personnelles, jamais dans le depot
 sauvegardes/
+.vercel
