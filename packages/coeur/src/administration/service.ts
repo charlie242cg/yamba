@@ -14,6 +14,8 @@ export interface OptionsServiceAdministration {
   avertirAdmins: (texte: string) => Promise<void>;
   /** Écrit à un livreur (Telegram, sinon SMS) ; absent = aucun message aux livreurs. */
   avertirLivreur?: (livreur: string, texte: string) => Promise<void>;
+  /** Essai réel de l'IA (commande /ia) : renvoie le compte rendu à afficher, jamais une clé ni une adresse secrète. */
+  testerIA?: () => Promise<string>;
   maintenant?: () => Date;
 }
 
@@ -220,6 +222,7 @@ export function creerServiceAdministration(o: OptionsServiceAdministration) {
     "/alertes : alertes ouvertes",
     "/traite <code> : fermer une alerte",
     "/sante : état du système",
+    "/ia : essai réel de l'IA (clé, adresse, modèle)",
   ].join("\n");
 
   /** Traite une commande « / » d'un administrateur. Renvoie null si le message n'en est pas une. */
@@ -255,6 +258,8 @@ export function creerServiceAdministration(o: OptionsServiceAdministration) {
         return { texte: texteReconciliation(await base.reconciliation(args[0])) };
       case "/sante":
         return { texte: texteSante(await base.sante(maintenant())) };
+      case "/ia":
+        return { texte: o.testerIA ? await o.testerIA() : "L'essai de l'IA n'est pas disponible." };
       case "/alertes": {
         const a = await base.alertesOuvertes();
         if (a.length === 0) return { texte: "✅ Aucune alerte ouverte." };

@@ -77,7 +77,7 @@ async function livrer(c: pg.Client, o: Options = {}) {
   return { course, livreur, commercant };
 }
 
-async function monter(c: pg.Client) {
+async function monter(c: pg.Client, testerIA?: () => Promise<string>) {
   const rpc = rpcPg(c);
   const base = baseAdministrationDepuisRpc(rpc);
   const paiements = basePaiementDepuisRpc(rpc);
@@ -90,6 +90,7 @@ async function monter(c: pg.Client) {
     parametres: async () => p,
     avertirAdmins: async (t) => void messages.push(t),
     avertirLivreur: async (l, t) => void aLivreurs.push([l, t]),
+    ...(testerIA ? { testerIA } : {}),
     maintenant: () => NOW,
   });
   return { base, paiements, p, service, messages, aLivreurs };
@@ -389,6 +390,22 @@ describe("commandes de l'administrateur", () => {
       for (const t of ["/versements", "/rapport", "/paye abcdef12 MP123456", "/aide"]) {
         expect(await service.commande(t, client)).toBeNull();
       }
+    });
+  });
+
+  it("/ia : l'essai de l'IA est réservé aux administrateurs et relayé tel quel ; /aide le mentionne", async () => {
+    await dansTransaction(async (c) => {
+      const essai = vi.fn(async () => "✅ L'IA répond (deepseek-chat, 420 ms).");
+      const { service } = await monter(c, essai);
+      const adm = await admin(c);
+      const client = await creerPersonne(c, ["client"]);
+      expect(await service.commande("/ia", client)).toBeNull();
+      expect(essai).not.toHaveBeenCalled();
+      expect((await service.commande("/ia", adm))!.texte).toContain("L'IA répond");
+      expect(essai).toHaveBeenCalledTimes(1);
+      expect((await service.commande("/aide", adm))!.texte).toContain("/ia");
+      const sans = await monter(c);
+      expect((await sans.service.commande("/ia", adm))!.texte).toContain("pas disponible");
     });
   });
 

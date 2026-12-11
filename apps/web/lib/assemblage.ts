@@ -142,6 +142,19 @@ export async function assembler() {
   const baseBotAdmin = baseBotDepuisRpc(rpc);
   const baseLivraison = basePaiementDepuisRpc(rpc);
   const administration = creerServiceAdministration({
+    testerIA: async () => {
+      const ia = fournisseurIA();
+      const debut = Date.now();
+      try {
+        const r = await ia.comprendre({ texte: "Je veux envoyer un colis de Poto-Poto à Bacongo", contexte: { etape: "accueil", canal: "telegram" } });
+        const v = r.valeur as { intention?: unknown; depart?: unknown; arrivee?: unknown } | null;
+        return `✅ L'IA répond (${ia.modele}, ${Date.now() - debut} ms).\nIntention comprise : ${String(v?.intention ?? "?")}\nDépart : ${String(v?.depart ?? "?")} · Arrivée : ${String(v?.arrivee ?? "?")}${r.coutFcfa !== undefined ? `\nCoût de l'essai : ${r.coutFcfa.toFixed(2)} FCFA` : ""}`;
+      } catch (e) {
+        const m = e instanceof Error ? e.message : String(e);
+        const aide = /non configur/i.test(m) ? "Les trois variables IA_API_KEY, IA_API_URL et IA_MODELE doivent être dans Vercel, puis il faut redéployer." : /401|403/.test(m) ? "La clé est refusée : vérifiez-la." : /402/.test(m) ? "Crédit épuisé chez le fournisseur." : /404/.test(m) ? "Adresse ou modèle introuvable : vérifiez IA_API_URL et IA_MODELE." : "";
+        return `⛔ L'IA ne répond pas : ${m}.${aide ? `\n${aide}` : ""}\nLe bot reste en mode dégradé (mots-clés et boutons).`;
+      }
+    },
     base: baseAdmin,
     paiements: baseLivraison,
     parametres: async () => lireParametresArgent((await accesDevisSupabase().lireParametres()).valeurs),
